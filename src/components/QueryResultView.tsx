@@ -1,0 +1,133 @@
+import { useState } from 'react'
+import { ChevronDown, ChevronRight, Copy, Download, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { useApp } from '../context/AppContext'
+import { exportRowsToCsv } from '../services/apiClient'
+import type { AiQueryResult } from '../types/crm'
+import { BarChart } from './Charts'
+
+function formatCell(col: string, val: string | number): string {
+  if (typeof val === 'number' && /(amount|revenue|value|target|quarter|purchases)/i.test(col)) {
+    return `$${val.toLocaleString('en-US')}`
+  }
+  return String(val)
+}
+
+export function QueryResultView({ result }: { result: AiQueryResult }) {
+  const { can, security, showToast } = useApp()
+  const [showTrace, setShowTrace] = useState(false)
+  const [showSql, setShowSql] = useState(false)
+
+  const statusChip =
+    result.status === 'allowed'
+      ? { cls: 'ok', label: 'Verified' }
+      : result.status === 'blocked'
+        ? { cls: 'err', label: 'Blocked' }
+        : result.status === 'denied'
+          ? { cls: 'err', label: 'Access Denied' }
+          : { cls: 'warn', label: 'No Match' }
+
+  const canExport = can('export_data') && security.allowCsvExport && result.rows.length > 0
+  const columns = result.rows.length > 0 ? Object.keys(result.rows[0]) : []
+
+  const copyQuery = async () => {
+    try {
+      await navigator.clipboard.writeText(result.generatedQuery)
+      showToast('Copied')
+    } catch {
+      showToast('Copy blocked')
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <span className={`chip ${statusChip.cls}`}>
+          {result.status === 'allowed' ? <ShieldCheck size={12} /> : <ShieldAlert size={12} />}
+          {statusChip.label}
+        </span>
+
+        <button type="button" className="btn btn-sm" onClick={() => setShowSql((v) => !v)}>
+          {showSql ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          {result.operationType === 'sql' ? 'SQL' : 'API'}
+        </button>
+
+        <button type="button" className="btn btn-sm" onClick={() => setShowTrace((v) => !v)}>
+          {showTrace ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          Steps ({result.trace.length})
+        </button>
+
+        {canExport && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => exportRowsToCsv('crm-query.csv', result.rows)}
+          >
+            <Download size={12} />
+            CSV
+          </button>
+        )}
+
+        <span style={{ fontSize: 11.5, color: 'var(--muted)', marginLeft: 'auto' }}>
+          {result.executionMs} ms
+        </span>
+      </div>
+
+      {showTrace && (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 4, fontSize: 12, color: 'var(--muted)' }}>
+          {result.trace.map((step) => (
+            <li key={step.step}>
+              <strong style={{ color: 'var(--ink)' }}>{step.step}. {step.label}:</strong> {step.detail}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {showSql && (
+        <div style={{ position: 'relative' }}>
+          <pre style={{ paddingRight: 38, margin: 0 }}>{result.generatedQuery}</pre>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={copyQuery}
+            title="Copy query"
+            style={{ position: 'absolute', top: 6, right: 6, width: 26, height: 26 }}
+          >
+            <Copy size={12} />
+          </button>
+        </div>
+      )}
+
+      {result.rows.length > 0 && (
+        <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 6 }}>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  {columns.map((c) => (
+                    <th key={c}>{c.replace(/_/g, ' ')}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {result.rows.map((row, idx) => (
+                  <tr key={idx}>
+                    {columns.map((c) => (
+                      <td key={c}>{formatCell(c, row[c])}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {result.chart && (
+        <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 12 }}>
+          <div style={{ fontWeight: 700, fontSize: 12.5, marginBottom: 4 }}>{result.chart.title}</div>
+          <BarChart chart={result.chart} />
+        </div>
+      )}
+    </div>
+  )
+}
