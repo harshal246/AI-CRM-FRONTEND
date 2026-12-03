@@ -1,56 +1,42 @@
 import { useState } from 'react'
-import {
-  Briefcase,
-  CheckCircle2,
-  Clock,
-  DollarSign,
-  FileText,
-  ShoppingBag,
-  Target,
-  TrendingUp,
-  Users,
-} from 'lucide-react'
-import { BarChart, DonutChart } from '../components/Charts'
+import { AnimatePresence, motion } from 'motion/react'
+import { ArrowRight, Calendar, DollarSign, Mail, MapPin, MoreVertical } from 'lucide-react'
+import { BarChart, RadialTickGauge } from '../components/Charts'
 import { useApp } from '../context/AppContext'
 import { computeOrderRevenueAmount } from '../services/queryEngine'
-import { canAccessTable } from '../services/rbac'
+import { canAccessTable, maskEmailValue, shouldMaskPii } from '../services/rbac'
+import type { Deal } from '../types/crm'
 
-const STAGE_COLORS: Record<string, string> = {
-  Qualified: '#6c5ce7',
-  Proposal: '#10b981',
-  Negotiation: '#f97316',
-  Won: '#ef4444',
-}
+const STAGES: Array<{ key: Deal['stage']; label: string }> = [
+  { key: 'Qualified', label: 'Qualified' },
+  { key: 'Proposal', label: 'Proposal' },
+  { key: 'Negotiation', label: 'Negotiation' },
+  { key: 'Won', label: 'Deal Closed' },
+]
 
 export function OverviewView() {
-  const { db, user, roles, revenueRule, setActiveNav } = useApp()
-  const [range, setRange] = useState<'1M' | '3M' | 'All'>('All')
+  const { db, user, roles, security, revenueRule, setActiveNav } = useApp()
+  const [selectedDealId, setSelectedDealId] = useState<number>(db.deals[0]?.id ?? 1)
+  const [sortAsc, setSortAsc] = useState<boolean>(false)
 
   const canOrders = canAccessTable(user, 'orders', roles)
   const canEmployees = canAccessTable(user, 'employees', roles)
   const canDeals = canAccessTable(user, 'deals', roles)
-  const canLeads = canAccessTable(user, 'leads', roles)
-  const canCustomers = canAccessTable(user, 'customers', roles)
+  const canTasks = canAccessTable(user, 'tasks', roles)
+  const piiMasked = shouldMaskPii(user, security, roles)
 
-  const filteredOrders = db.orders.filter((o) => {
-    if (range === 'All') return true
-    const cutoff = new Date()
-    cutoff.setMonth(cutoff.getMonth() - (range === '1M' ? 1 : 3))
-    return o.order_date >= cutoff.toISOString().slice(0, 10)
-  })
-
-  const totalRevenue = filteredOrders.reduce(
+  const totalRevenue = db.orders.reduce(
     (sum, o) => sum + computeOrderRevenueAmount(o.amount, o.status, revenueRule),
     0
   )
 
-  const openDeals = db.deals.filter((d) => d.stage !== 'Won')
-  const openDealsValue = openDeals.reduce((sum, d) => sum + d.value, 0)
-  const activeLeads = db.leads.filter((l) => l.status !== 'Lost')
+  const openTasksCount = db.tasks.filter((t) => t.status === 'Open').length
+  const totalDeals = db.deals.length || 1
+  const progressedDeals = db.deals.filter((d) => d.stage === 'Negotiation' || d.stage === 'Won').length
+  const successRate = Math.round((progressedDeals / totalDeals) * 100)
 
-  const nowPrefix = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`
   const repChartItems = db.employees.map((emp) => {
-    const achieved = filteredOrders
+    const achieved = db.orders
       .filter((o) => o.employee_id === emp.id)
       .reduce((sum, o) => sum + computeOrderRevenueAmount(o.amount, o.status, revenueRule), 0)
     return {
@@ -60,235 +46,197 @@ export function OverviewView() {
     }
   })
 
-  const stageSlices = Object.entries(STAGE_COLORS).map(([stage, color]) => ({
-    label: stage,
-    value: db.deals.filter((d) => d.stage === stage).length,
-    color,
-  }))
-
-  const completedCount = db.orders.filter((o) => o.status === 'Completed').length
-  const pendingCount = db.orders.filter((o) => o.status === 'Pending').length
-  const wonCount = db.deals.filter((d) => d.stage === 'Won').length
-  const staleDealsCount = db.deals.filter((d) => d.days_since_update > 10 && d.stage !== 'Won').length
-  const openTasksCount = db.tasks.filter((t) => t.status === 'Open').length
-  const thisMonthRev = db.orders
-    .filter((o) => o.order_date.startsWith(nowPrefix))
-    .reduce((sum, o) => sum + computeOrderRevenueAmount(o.amount, o.status, revenueRule), 0)
-
-  const recentOrders = db.orders.slice(0, 6)
-
-  const statusPillClass = (status: string) => {
-    if (status === 'Completed') return 'ok'
-    if (status === 'Pending') return 'warn'
-    if (status === 'Cancelled' || status === 'Refunded') return 'err'
-    return ''
-  }
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* 4 KPI Cards */}
-      <div className="grid-4">
-        <div className="card kpi-card">
-          <div className="kpi-icon orange">
-            <Users size={20} />
+    <div>
+      {/* Warm Stone Hero Metrics Band */}
+      <section className="hero-band">
+        <div className="hero-metrics-grid">
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 4 }}>Sales Performance</div>
+            {canOrders && canEmployees ? (
+              <BarChart
+                chart={{
+                  type: 'comparison',
+                  title: 'Sales vs Target',
+                  valuePrefix: '$',
+                  seriesLabels: ['Revenue', 'Target'],
+                  items: repChartItems,
+                }}
+              />
+            ) : (
+              <div style={{ color: 'var(--muted)', fontSize: 12.5 }}>Restricted for current role</div>
+            )}
           </div>
-          <div className="kpi-meta">
-            <div className="kpi-label">Total Customers</div>
-            <div className="kpi-val-row">
-              <span className="kpi-val">{canCustomers ? db.customers.length : '—'}</span>
-              <span className="kpi-delta up">Active</span>
-            </div>
-          </div>
-        </div>
 
-        <div className="card kpi-card">
-          <div className="kpi-icon indigo">
-            <DollarSign size={20} />
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <RadialTickGauge percentage={canDeals ? successRate : 0} label="Pipeline progress" />
           </div>
-          <div className="kpi-meta">
-            <div className="kpi-label">Revenue</div>
-            <div className="kpi-val-row">
-              <span className="kpi-val">{canOrders ? `$${totalRevenue.toLocaleString('en-US')}` : '—'}</span>
-              <span className="kpi-delta up">{range}</span>
-            </div>
-          </div>
-        </div>
 
-        <div className="card kpi-card">
-          <div className="kpi-icon coral">
-            <Briefcase size={20} />
-          </div>
-          <div className="kpi-meta">
-            <div className="kpi-label">Open Deals</div>
-            <div className="kpi-val-row">
-              <span className="kpi-val">{canDeals ? openDeals.length : '—'}</span>
-              <span className="kpi-delta up">{canDeals ? `$${Math.round(openDealsValue / 1000)}k` : ''}</span>
+          <motion.div
+            className="hero-stat-card"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25, delay: 0.08 }}
+          >
+            <div className="hero-stat-num">{canTasks ? openTasksCount : '—'}</div>
+            <div className="hero-stat-sub">
+              <span>Tasks in progress</span>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ width: 28, height: 28, border: 0, background: 'transparent' }}
+                onClick={() => setActiveNav('crm')}
+                title="View CRM Data"
+              >
+                <ArrowRight size={15} />
+              </button>
             </div>
-          </div>
-        </div>
+          </motion.div>
 
-        <div className="card kpi-card">
-          <div className="kpi-icon emerald">
-            <TrendingUp size={20} />
-          </div>
-          <div className="kpi-meta">
-            <div className="kpi-label">Active Leads</div>
-            <div className="kpi-val-row">
-              <span className="kpi-val">{canLeads ? activeLeads.length : '—'}</span>
-              <span className="kpi-delta up">{canLeads ? `${db.leads.filter((l) => l.status === 'Hot').length} Hot` : ''}</span>
+          <motion.div
+            className="hero-stat-card"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25, delay: 0.14 }}
+          >
+            <div className="hero-stat-num">
+              {canOrders ? `$ ${totalRevenue.toLocaleString('en-US')}` : '—'}
             </div>
-          </div>
+            <div className="hero-stat-sub">
+              <span>Approved revenue</span>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ width: 28, height: 28, border: 0, background: 'transparent' }}
+                onClick={() => setActiveNav('crm')}
+                title="View Orders"
+              >
+                <ArrowRight size={15} />
+              </button>
+            </div>
+          </motion.div>
         </div>
-      </div>
+      </section>
 
-      {/* Middle Row: Bar Chart + 2x3 Snapshot Tiles */}
-      <div className="grid-dash-mid">
-        <section className="card">
-          <div className="card-head">
-            <h2 className="card-title">Sales Performance</h2>
-            <div className="pill-group">
-              {(['1M', '3M', 'All'] as const).map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`pill-btn ${range === r ? 'active' : ''}`}
-                  onClick={() => setRange(r)}
+      {/* 4-Column Interactive Kanban Pipeline */}
+      <section className="kanban-wrap">
+        {!canDeals ? (
+          <div className="card" style={{ color: 'var(--muted)' }}>
+            Deals pipeline is restricted for your role.
+          </div>
+        ) : (
+          <div className="kanban-grid">
+            {STAGES.map((stage, colIdx) => {
+              const stageDeals = db.deals
+                .filter((d) => d.stage === stage.key)
+                .sort((a, b) => (sortAsc ? a.value - b.value : b.value - a.value))
+
+              return (
+                <motion.div
+                  key={stage.key}
+                  className="kanban-col"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.24, delay: colIdx * 0.05 }}
                 >
-                  {r}
-                </button>
-              ))}
-            </div>
-          </div>
+                  <div className="kanban-col-head">
+                    <span className="kanban-col-title">{stage.label}</span>
+                    <button
+                      type="button"
+                      className="kanban-count"
+                      onClick={() => setSortAsc((v) => !v)}
+                      title="Toggle sort by value"
+                    >
+                      {stageDeals.length} ↑↓
+                    </button>
+                  </div>
 
-          {canOrders && canEmployees ? (
-            <BarChart
-              chart={{
-                type: 'comparison',
-                title: 'Achieved vs Target',
-                valuePrefix: '$',
-                seriesLabels: ['Revenue', 'Monthly Target'],
-                items: repChartItems,
-              }}
-            />
-          ) : (
-            <p style={{ color: 'var(--muted)', margin: 0 }}>Restricted for current role.</p>
-          )}
-        </section>
+                  {stageDeals.map((deal) => {
+                    const isSelected = deal.id === selectedDealId
+                    const customer = db.customers.find((c) => c.id === deal.customer_id)
+                    const rep = db.employees.find((e) => e.id === deal.employee_id)
+                    const emailDisplay = customer
+                      ? piiMasked
+                        ? maskEmailValue(customer.email)
+                        : customer.email
+                      : '—'
 
-        <section className="card">
-          <div className="card-head">
-            <h2 className="card-title">CRM Snapshot</h2>
-          </div>
-          <div className="mini-tiles">
-            <div className="mini-tile">
-              <div className="mini-tile-icon"><DollarSign size={15} /></div>
-              <div style={{ minWidth: 0 }}>
-                <div className="mini-tile-label">This Month</div>
-                <div className="mini-tile-val">{canOrders ? `$${thisMonthRev.toLocaleString('en-US')}` : '—'}</div>
-              </div>
-            </div>
-            <div className="mini-tile">
-              <div className="mini-tile-icon"><CheckCircle2 size={15} /></div>
-              <div style={{ minWidth: 0 }}>
-                <div className="mini-tile-label">Completed</div>
-                <div className="mini-tile-val">{canOrders ? `${completedCount} orders` : '—'}</div>
-              </div>
-            </div>
-            <div className="mini-tile">
-              <div className="mini-tile-icon"><ShoppingBag size={15} /></div>
-              <div style={{ minWidth: 0 }}>
-                <div className="mini-tile-label">Pending</div>
-                <div className="mini-tile-val">{canOrders ? `${pendingCount} orders` : '—'}</div>
-              </div>
-            </div>
-            <div className="mini-tile">
-              <div className="mini-tile-icon"><Target size={15} /></div>
-              <div style={{ minWidth: 0 }}>
-                <div className="mini-tile-label">Won Deals</div>
-                <div className="mini-tile-val">{canDeals ? wonCount : '—'}</div>
-              </div>
-            </div>
-            <div className="mini-tile">
-              <div className="mini-tile-icon"><Clock size={15} /></div>
-              <div style={{ minWidth: 0 }}>
-                <div className="mini-tile-label">Stale Deals</div>
-                <div className="mini-tile-val">{canDeals ? staleDealsCount : '—'}</div>
-              </div>
-            </div>
-            <div className="mini-tile">
-              <div className="mini-tile-icon"><FileText size={15} /></div>
-              <div style={{ minWidth: 0 }}>
-                <div className="mini-tile-label">Open Tasks</div>
-                <div className="mini-tile-val">{openTasksCount}</div>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      {/* Bottom Row: Deals Donut + Recent Orders */}
-      <div className="grid-dash-bot">
-        <section className="card">
-          <div className="card-head">
-            <h2 className="card-title">Deals Status</h2>
-          </div>
-          {canDeals ? (
-            <DonutChart
-              slices={stageSlices}
-              centerValue={db.deals.length}
-              centerLabel="Deals"
-            />
-          ) : (
-            <p style={{ color: 'var(--muted)', margin: 0 }}>Restricted for current role.</p>
-          )}
-        </section>
-
-        <section className="card">
-          <div className="card-head">
-            <h2 className="card-title">Recent Orders</h2>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setActiveNav('crm')}
-            >
-              See All
-            </button>
-          </div>
-          {canOrders ? (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>Customer</th>
-                    <th>Product</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentOrders.map((o) => {
-                    const cust = db.customers.find((c) => c.id === o.customer_id)?.name ?? `#${o.customer_id}`
                     return (
-                      <tr key={o.id}>
-                        <td className="mono">#{o.id}</td>
-                        <td>{cust}</td>
-                        <td>{o.product_name}</td>
-                        <td>${o.amount.toLocaleString('en-US')}</td>
-                        <td>
-                          <span className={`chip ${statusPillClass(o.status)}`}>{o.status}</span>
-                        </td>
-                      </tr>
+                      <motion.div
+                        key={deal.id}
+                        layout
+                        whileHover={{ y: -3 }}
+                        transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                        className={`deal-card ${isSelected ? 'selected' : ''}`}
+                        onClick={() => setSelectedDealId(deal.id)}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                          <div className="deal-card-title">{deal.title}</div>
+                          <MoreVertical size={14} style={{ opacity: 0.55, flexShrink: 0 }} />
+                        </div>
+
+                        <div className="deal-card-desc">
+                          {customer?.company_name ?? 'Account'} · ${deal.value.toLocaleString('en-US')}
+                        </div>
+
+                        <AnimatePresence initial={false}>
+                          {isSelected && (
+                            <motion.div
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: 'auto' }}
+                              exit={{ opacity: 0, height: 0 }}
+                              style={{ display: 'grid', gap: 5, fontSize: 12, overflow: 'hidden', paddingTop: 4 }}
+                            >
+                              {customer && (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, opacity: 0.88 }}>
+                                  <MapPin size={12} />
+                                  <span>{customer.city}</span>
+                                </div>
+                              )}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, opacity: 0.88 }}>
+                                <Mail size={12} />
+                                <span className="mono" style={{ fontSize: 11 }}>{emailDisplay}</span>
+                              </div>
+                              {rep && (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 4 }}>
+                                  <div
+                                    className="avatar"
+                                    style={{ width: 22, height: 22, fontSize: 9.5, background: '#fff', color: '#18181b' }}
+                                  >
+                                    {rep.name
+                                      .split(' ')
+                                      .map((n) => n[0])
+                                      .join('')}
+                                  </div>
+                                  <div>
+                                    <div style={{ fontSize: 10.5, opacity: 0.65 }}>Owner</div>
+                                    <div style={{ fontSize: 12, fontWeight: 600 }}>{rep.name}</div>
+                                  </div>
+                                </div>
+                              )}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+
+                        <div className="deal-card-meta">
+                          <span className="deal-date-pill">
+                            <Calendar size={11} />
+                            {deal.days_since_update === 0 ? 'Today' : `${deal.days_since_update}d ago`}
+                          </span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 600 }}>
+                            <DollarSign size={11} />
+                            {deal.value.toLocaleString('en-US')}
+                          </span>
+                        </div>
+                      </motion.div>
                     )
                   })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p style={{ color: 'var(--muted)', margin: 0 }}>Orders restricted for your role.</p>
-          )}
-        </section>
-      </div>
+                </motion.div>
+              )
+            })}
+          </div>
+        )}
+      </section>
     </div>
   )
 }

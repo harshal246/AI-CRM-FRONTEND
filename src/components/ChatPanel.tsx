@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { Send, Sparkles } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { QueryResultView } from './QueryResultView'
@@ -54,16 +55,34 @@ export function ChatPanel() {
       </div>
 
       <div className="chat-messages" aria-live="polite">
-        {activeThread.messages.map((msg) => (
-          <div key={msg.id} className={`msg-bubble ${msg.role}`}>
-            <div>{msg.content}</div>
-            {msg.queryResult && <QueryResultView result={msg.queryResult} />}
-          </div>
-        ))}
+        <AnimatePresence initial={false}>
+          {activeThread.messages.map((msg) => (
+            <motion.div
+              key={msg.id}
+              className={`msg-bubble ${msg.role}`}
+              initial={{ opacity: 0, y: 8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            >
+              <div>{msg.content}</div>
+              {msg.queryResult && <QueryResultView result={msg.queryResult} />}
+            </motion.div>
+          ))}
+        </AnimatePresence>
         {isAskingAi && (
-          <div className="msg-bubble assistant" style={{ color: 'var(--muted)' }}>
-            Thinking…
-          </div>
+          <motion.div
+            className="msg-bubble assistant"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            style={{ color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 8 }}
+          >
+            <div className="typing-dots">
+              <span />
+              <span />
+              <span />
+            </div>
+            <span>Querying…</span>
+          </motion.div>
         )}
         <div ref={bottomRef} />
       </div>

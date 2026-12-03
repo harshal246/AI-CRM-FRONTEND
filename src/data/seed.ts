@@ -234,6 +234,7 @@ export const INITIAL_CONNECTION_CONFIG: CrmConnectionConfig = {
   host: 'crm-db.internal',
   port: '5432',
   databaseName: 'company_crm',
+  schemaName: 'public',
   username: 'crm_readonly_svc',
   passwordMasked: '••••••••••••',
   readOnlyRoleVerified: true,
@@ -244,6 +245,82 @@ export const INITIAL_CONNECTION_CONFIG: CrmConnectionConfig = {
   apiSecretMasked: '••••••••••••••••••',
   scopes: ['api:read', 'chatter_api:read'],
 }
+
+export const INITIAL_INTEGRATIONS = [
+  {
+    id: 'int-zoho-people',
+    provider: 'zoho_people' as const,
+    name: 'Zoho People',
+    subtitle: 'Live OAuth 2.0 · Employees, Attendance, Leave, Departments',
+    authType: 'OAuth 2.0' as const,
+    defaultEndpoint: 'https://people.zoho.in/people/api',
+    supportsLiveOAuth: true,
+    status: 'available' as const,
+  },
+  {
+    id: 'int-zoho-crm',
+    provider: 'zoho_crm' as const,
+    name: 'Zoho CRM',
+    subtitle: 'OAuth 2.0 · Leads, Deals, Accounts, Contacts, Invoices',
+    authType: 'OAuth 2.0' as const,
+    defaultEndpoint: 'https://www.zohoapis.com/crm/v6',
+    status: 'available' as const,
+  },
+  {
+    id: 'int-salesforce',
+    provider: 'salesforce' as const,
+    name: 'Salesforce',
+    subtitle: 'OAuth 2.0 · Accounts, Contacts, Opportunities, Cases',
+    authType: 'OAuth 2.0' as const,
+    defaultEndpoint: 'https://login.salesforce.com/services/data/v60.0',
+    status: 'available' as const,
+  },
+  {
+    id: 'int-hubspot',
+    provider: 'hubspot' as const,
+    name: 'HubSpot CRM',
+    subtitle: 'OAuth 2.0 · Contacts, Companies, Deals, Tickets',
+    authType: 'OAuth 2.0' as const,
+    defaultEndpoint: 'https://api.hubapi.com/crm/v3',
+    status: 'available' as const,
+  },
+  {
+    id: 'int-pipedrive',
+    provider: 'pipedrive' as const,
+    name: 'Pipedrive',
+    subtitle: 'API Token · Deals, Pipelines, Persons, Organizations',
+    authType: 'API Key' as const,
+    defaultEndpoint: 'https://api.pipedrive.com/v1',
+    status: 'available' as const,
+  },
+  {
+    id: 'int-dynamics365',
+    provider: 'dynamics365' as const,
+    name: 'Dynamics 365',
+    subtitle: 'OAuth 2.0 · Dataverse Accounts, Leads, Opportunities',
+    authType: 'OAuth 2.0' as const,
+    defaultEndpoint: 'https://org.api.crm.dynamics.com/api/data/v9.2',
+    status: 'available' as const,
+  },
+  {
+    id: 'int-freshsales',
+    provider: 'freshsales' as const,
+    name: 'Freshsales',
+    subtitle: 'API Key · Contacts, Accounts, Deals, Sales Activities',
+    authType: 'API Key' as const,
+    defaultEndpoint: 'https://domain.freshsales.io/api',
+    status: 'available' as const,
+  },
+  {
+    id: 'int-database',
+    provider: 'database' as const,
+    name: 'Custom Database',
+    subtitle: 'MySQL, PostgreSQL, SQLite, SQL Server, Oracle (Read-Only)',
+    authType: 'SQL' as const,
+    status: 'connected' as const,
+    lastSyncedAt: 'POC Sandbox',
+  },
+]
 
 export const ROLE_DEFINITIONS: Record<string, RoleDefinition> = {
   admin: {
@@ -378,7 +455,7 @@ export const INITIAL_SECURITY_SETTINGS: SecuritySettings = {
 }
 
 export function getCompanyConfigFromEnv(): CompanyConfig {
-  const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://ai.acme-corp.internal/api/v1'
+  const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1'
   const demoMode = (import.meta.env.VITE_DEMO_MODE ?? 'true') !== 'false'
   const rawMode = import.meta.env.VITE_DEPLOYMENT_MODE
   const deploymentMode =

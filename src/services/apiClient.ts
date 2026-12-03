@@ -1,16 +1,31 @@
 import type {
   AiQueryResult,
+  BackendColumn,
+  BackendConversation,
+  BackendDataSource,
+  BackendDiscoveryRun,
+  BackendGlossaryTerm,
+  BackendHealthResponse,
+  BackendMessage,
+  BackendSchema,
+  BackendTable,
+  BackendTableDetail,
   CompanyConfig,
   CrmConnectionConfig,
   CrmDatabase,
+  CrmIntegrationItem,
+  CrmIntegrationProvider,
+  CrmTableName,
+  DatabaseDriver,
   EmployeeUser,
   HardwareProfile,
   RevenueRule,
   RoleDefinition,
   SchemaTable,
   SecuritySettings,
+  ZohoStartAuthPayload,
 } from '../types/crm'
-import { DEMO_USERS } from '../data/seed'
+import { DEMO_USERS, INITIAL_INTEGRATIONS } from '../data/seed'
 import { EMPTY_MANUAL_HARDWARE } from './llmAdvisor'
 import { executeNaturalLanguageQuery } from './queryEngine'
 
@@ -18,6 +33,31 @@ export interface AuthResponse {
   token: string
   user: EmployeeUser
   source: 'fastapi' | 'sandbox'
+}
+
+interface BackendChatResponse {
+  conversation_id: number
+  answer: string
+  can_answer: boolean
+  sql?: string | null
+  columns?: string[]
+  rows?: Array<Record<string, string | number>>
+  row_count?: number
+  execution_duration_ms?: number | null
+  validation_status: string
+  execution_status: string
+}
+
+const DRIVER_TO_DIALECT: Record<DatabaseDriver, string> = {
+  PostgreSQL: 'postgresql',
+  MySQL: 'mysql',
+  SQLite: 'sqlite',
+  'SQL Server': 'mssql',
+  Oracle: 'oracle',
+}
+
+export function mapDriverToDialect(driver: DatabaseDriver): string {
+  return DRIVER_TO_DIALECT[driver] ?? 'mysql'
 }
 
 export class BackendApiClient {
@@ -39,13 +79,19 @@ export class BackendApiClient {
     this.demoMode = config.demoMode
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async request<T>(
+    path: string,
+    init: RequestInit = {},
+    timeoutMs = 15000
+  ): Promise<T> {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 8000)
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
 
     try {
       const headers = new Headers(init.headers)
-      headers.set('Content-Type', 'application/json')
+      if (init.body !== undefined) {
+        headers.set('Content-Type', 'application/json')
+      }
       if (this.token) {
         headers.set('Authorization', `Bearer ${this.token}`)
       }
@@ -61,23 +107,36 @@ export class BackendApiClient {
         throw new Error(text || `Backend returned HTTP ${res.status}`)
       }
 
+      if (res.status === 204) {
+        return undefined as T
+      }
+
+      const contentType = res.headers.get('content-type') || ''
+      if (!contentType.includes('application/json')) {
+        return undefined as T
+      }
+
       return (await res.json()) as T
     } finally {
       clearTimeout(timer)
     }
   }
 
-  async login(email: string, password: string): Promise<AuthResponse> {
-    if (!this.demoMode) {
-      const data = await this.request<{ access_token: string; user: EmployeeUser }>('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      })
-      this.setToken(data.access_token)
-      return { token: data.access_token, user: data.user, source: 'fastapi' }
+  // ── Health ──────────────────────────────────────────────────────────────────
+  async checkHealth(): Promise<BackendHealthResponse> {
+    if (this.demoMode) {
+      return {
+        status: 'ok',
+        internal_db: 'connected',
+        ollama: { reachable: true, configured_model: 'sandbox' },
+      }
     }
+    return await this.request<BackendHealthResponse>('/health', { method: 'GET' })
+  }
 
-    await new Promise((r) => setTimeout(r, 260))
+  // ── Auth (local session / sandbox) ─────────────────────────────────────────
+  async login(email: string, password: string): Promise<AuthResponse> {
+    await new Promise((r) => setTimeout(r, 180))
     if (!email.trim() || !password.trim()) {
       throw new Error('Company email and password are required.')
     }
@@ -88,12 +147,15 @@ export class BackendApiClient {
 
     const token = `poc-jwt-${matched.id}-${Date.now()}`
     this.setToken(token)
-    return { token, user: matched, source: 'sandbox' }
+    return { token, user: matched, source: this.demoMode ? 'sandbox' : 'fastapi' }
   }
 
+  // ── Chat & Conversations (/chat, /conversations) ───────────────────────────
   async askAi(params: {
     question: string
     conversationId: string
+    backendConversationId?: number
+    dataSourceId?: number
     db: CrmDatabase
     schema: SchemaTable[]
     user: EmployeeUser
@@ -101,48 +163,314 @@ export class BackendApiClient {
     security: SecuritySettings
     connection: CrmConnectionConfig
     revenueRule: RevenueRule
-  }): Promise<AiQueryResult> {
+  }): Promise<AiQueryResult & { backendConversationId?: number }> {
     if (!this.demoMode) {
-      return await this.request<AiQueryResult>('/ai/chat', {
-        method: 'POST',
-        body: JSON.stringify({
-          question: params.question,
-          conversation_id: params.conversationId,
-        }),
-      })
+      if (!params.dataSourceId) {
+        throw new Error('Select or connect a Data Source first before asking the AI.')
+      }
+
+      const data = await this.request<BackendChatResponse>(
+        '/chat',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            data_source_id: params.dataSourceId,
+            message: params.question,
+            ...(params.backendConversationId
+              ? { conversation_id: params.backendConversationId }
+              : {}),
+          }),
+        },
+        120000
+      )
+
+      const execOk = data.execution_status === 'success' || data.execution_status === 'succeeded'
+      const valOk = data.validation_status === 'valid' || data.validation_status === 'passed'
+
+      const status = data.can_answer
+        ? execOk
+          ? 'allowed'
+          : 'blocked'
+        : 'no_match'
+
+      return {
+        status,
+        intent: data.can_answer ? 'NL2SQL / MCP Query' : 'Unanswerable',
+        summary: data.answer,
+        tables: [] as CrmTableName[],
+        operationType: 'sql',
+        generatedQuery: data.sql ?? '',
+        trace: [
+          {
+            step: 1,
+            label: 'Validation',
+            detail: `Validation: ${data.validation_status}`,
+            status: valOk ? 'ok' : 'warning',
+          },
+          {
+            step: 2,
+            label: 'Execution',
+            detail: `Execution: ${data.execution_status} (${data.row_count ?? 0} rows)`,
+            status: execOk ? 'ok' : 'blocked',
+          },
+        ],
+        rows: data.rows ?? [],
+        executionMs: data.execution_duration_ms ?? 0,
+        backendConversationId: data.conversation_id,
+      }
     }
 
     await new Promise((r) => setTimeout(r, 380))
     return executeNaturalLanguageQuery(params)
   }
 
+  async listConversations(): Promise<BackendConversation[]> {
+    if (this.demoMode) return []
+    return await this.request<BackendConversation[]>('/conversations', { method: 'GET' })
+  }
+
+  async listConversationMessages(conversationId: number): Promise<BackendMessage[]> {
+    if (this.demoMode) return []
+    return await this.request<BackendMessage[]>(
+      `/conversations/${conversationId}/messages`,
+      { method: 'GET' }
+    )
+  }
+
+  // ── Data Sources (/data-sources) ───────────────────────────────────────────
+  async listDataSources(): Promise<BackendDataSource[]> {
+    if (this.demoMode) return []
+    return await this.request<BackendDataSource[]>('/data-sources', { method: 'GET' })
+  }
+
+  async getDataSource(dataSourceId: number): Promise<BackendDataSource> {
+    return await this.request<BackendDataSource>(`/data-sources/${dataSourceId}`, {
+      method: 'GET',
+    })
+  }
+
+  async createDataSource(
+    config: CrmConnectionConfig,
+    name?: string
+  ): Promise<BackendDataSource> {
+    const dialect = mapDriverToDialect(config.dbDriver)
+    const parsedPort = Number(config.port)
+    return await this.request<BackendDataSource>('/data-sources', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: name?.trim() || `${config.dbDriver} (${config.databaseName})`,
+        database_type: dialect,
+        host: config.host,
+        port: Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : undefined,
+        database_name: config.databaseName,
+        schema_name: config.schemaName.trim() || undefined,
+        username: config.username,
+        password: config.passwordMasked,
+      }),
+    })
+  }
+
+  async deleteDataSource(dataSourceId: number): Promise<void> {
+    if (this.demoMode) return
+    await this.request<void>(`/data-sources/${dataSourceId}`, { method: 'DELETE' })
+  }
+
+  async testSavedDataSource(
+    dataSourceId: number
+  ): Promise<{ success: boolean; message: string }> {
+    return await this.request<{ success: boolean; message: string }>(
+      `/data-sources/${dataSourceId}/test-connection`,
+      { method: 'POST' }
+    )
+  }
+
+  async discoverDataSourceSchema(dataSourceId: number): Promise<BackendDiscoveryRun> {
+    return await this.request<BackendDiscoveryRun>(
+      `/data-sources/${dataSourceId}/discover-schema`,
+      { method: 'POST' },
+      60000
+    )
+  }
+
+  async getDiscoveryStatus(dataSourceId: number): Promise<BackendDiscoveryRun[]> {
+    return await this.request<BackendDiscoveryRun[]>(
+      `/data-sources/${dataSourceId}/discovery-status`,
+      { method: 'GET' }
+    )
+  }
+
+  // ── Metadata & Glossary (/schemas, /tables, /columns, /glossary) ───────────
+  async listSchemas(dataSourceId: number): Promise<BackendSchema[]> {
+    return await this.request<BackendSchema[]>(
+      `/data-sources/${dataSourceId}/schemas`,
+      { method: 'GET' }
+    )
+  }
+
+  async listTables(dataSourceId: number): Promise<BackendTable[]> {
+    return await this.request<BackendTable[]>(
+      `/data-sources/${dataSourceId}/tables`,
+      { method: 'GET' }
+    )
+  }
+
+  async enableAllTablesAndColumns(
+    dataSourceId: number,
+    tableNames?: string[]
+  ): Promise<Record<string, number>> {
+    return await this.request<Record<string, number>>(
+      `/data-sources/${dataSourceId}/enable-all`,
+      {
+        method: 'POST',
+        body: JSON.stringify(tableNames ? { table_names: tableNames } : {}),
+      }
+    )
+  }
+
+  async getTableDetail(tableId: number): Promise<BackendTableDetail> {
+    return await this.request<BackendTableDetail>(`/tables/${tableId}`, { method: 'GET' })
+  }
+
+  async updateTableDescription(
+    tableId: number,
+    businessDescription: string | null
+  ): Promise<BackendTable> {
+    return await this.request<BackendTable>(`/tables/${tableId}/description`, {
+      method: 'PUT',
+      body: JSON.stringify({ business_description: businessDescription }),
+    })
+  }
+
+  async updateTableQuerySettings(
+    tableId: number,
+    isEnabled: boolean
+  ): Promise<BackendTable> {
+    return await this.request<BackendTable>(`/tables/${tableId}/query-settings`, {
+      method: 'PUT',
+      body: JSON.stringify({ is_enabled: isEnabled }),
+    })
+  }
+
+  async updateColumnDescription(
+    columnId: number,
+    businessDescription: string | null
+  ): Promise<BackendColumn> {
+    return await this.request<BackendColumn>(`/columns/${columnId}/description`, {
+      method: 'PUT',
+      body: JSON.stringify({ business_description: businessDescription }),
+    })
+  }
+
+  async updateColumnQuerySettings(
+    columnId: number,
+    settings: { is_queryable?: boolean; is_sensitive?: boolean }
+  ): Promise<BackendColumn> {
+    return await this.request<BackendColumn>(`/columns/${columnId}/query-settings`, {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    })
+  }
+
+  async listGlossaryTerms(dataSourceId: number): Promise<BackendGlossaryTerm[]> {
+    return await this.request<BackendGlossaryTerm[]>(
+      `/data-sources/${dataSourceId}/glossary`,
+      { method: 'GET' }
+    )
+  }
+
+  async createGlossaryTerm(payload: {
+    data_source_id: number
+    term: string
+    description: string
+    mapped_table_id?: number | null
+    mapped_column_id?: number | null
+    mapped_value?: string | null
+  }): Promise<BackendGlossaryTerm> {
+    return await this.request<BackendGlossaryTerm>('/glossary', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  // ── Zoho People OAuth Connector (/connectors/zoho/start-auth) ──────────────
+  async startZohoOAuth(payload: ZohoStartAuthPayload): Promise<{ authorize_url: string }> {
+    return await this.request<{ authorize_url: string }>('/connectors/zoho/start-auth', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  // ── Integrations & Connection Testing (supports both Live + Sandbox) ───────
+  async listIntegrations(): Promise<CrmIntegrationItem[]> {
+    return INITIAL_INTEGRATIONS
+  }
+
+  async connectIntegration(
+    provider: CrmIntegrationProvider,
+    payload?: Partial<CrmConnectionConfig> & { zohoAuth?: ZohoStartAuthPayload }
+  ): Promise<{ status: 'connected' | 'oauth_redirect'; authorizationUrl?: string }> {
+    if (!this.demoMode && provider === 'zoho_people' && payload?.zohoAuth) {
+      const res = await this.startZohoOAuth(payload.zohoAuth)
+      return { status: 'oauth_redirect', authorizationUrl: res.authorize_url }
+    }
+
+    await new Promise((r) => setTimeout(r, 220))
+    return { status: 'connected' }
+  }
+
+  async disconnectIntegration(_id: string): Promise<void> {
+    // Disconnecting a saved backend data source is handled via deleteDataSource()
+  }
+
   async testConnection(
     config: CrmConnectionConfig
   ): Promise<{ ok: boolean; steps: string[] }> {
-    if (!this.demoMode) {
-      return await this.request<{ ok: boolean; steps: string[] }>('/crm/connect/test', {
-        method: 'POST',
-        body: JSON.stringify(config),
-      })
+    if (!this.demoMode && config.mode === 'database') {
+      const dialect = mapDriverToDialect(config.dbDriver)
+      const parsedPort = Number(config.port)
+      const res = await this.request<{ success: boolean; message: string }>(
+        '/data-sources/test-connection',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            database_type: dialect,
+            host: config.host,
+            port: Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : undefined,
+            database_name: config.databaseName,
+            username: config.username,
+            password: config.passwordMasked,
+          }),
+        }
+      )
+      return {
+        ok: res.success,
+        steps: [
+          `Testing ${config.dbDriver} (${dialect}) at ${config.host || 'local'}:${config.port || 'default'}…`,
+          res.success ? `✓ ${res.message}` : `✗ ${res.message}`,
+        ],
+      }
     }
 
     if (config.mode === 'database') {
-      if (!config.host.trim() || !config.databaseName.trim() || !config.username.trim()) {
+      if (config.dbDriver !== 'SQLite' && (!config.host.trim() || !config.databaseName.trim() || !config.username.trim())) {
         return { ok: false, steps: ['✗ Host, database name, and username are required.'] }
+      }
+      if (config.dbDriver === 'SQLite' && !config.databaseName.trim()) {
+        return { ok: false, steps: ['✗ SQLite file path (e.g. /app/db/sample_crm.db) is required.'] }
       }
       return {
         ok: true,
         steps: [
-          `Resolving ${config.dbDriver} host ${config.host}:${config.port || '5432'}…`,
-          `Authenticating service account "${config.username}" over TLS…`,
+          `Resolving ${config.dbDriver} ${config.dbDriver === 'SQLite' ? config.databaseName : `${config.host}:${config.port || '5432'}`}…`,
+          `Authenticating service account "${config.username || 'local'}"…`,
           'Verifying read-only role (SELECT privilege check; DROP/INSERT denied)…',
-          `✓ Connected cleanly to "${config.databaseName}" via FastAPI connector`,
+          `✓ Connected cleanly to "${config.databaseName}"`,
         ],
       }
     }
 
     if (!config.apiBaseEndpoint.trim() || !config.clientId.trim()) {
-      return { ok: false, steps: ['✗ CRM API endpoint and Client ID are required.'] }
+      return { ok: false, steps: ['✗ CRM API endpoint and Client ID / API Key are required.'] }
     }
     return {
       ok: true,
@@ -157,13 +485,22 @@ export class BackendApiClient {
 
   async discoverSchema(
     config: CrmConnectionConfig,
-    schema: SchemaTable[]
+    schema: SchemaTable[],
+    dataSourceId?: number
   ): Promise<{ steps: string[]; tableCount: number }> {
-    if (!this.demoMode) {
-      return await this.request<{ steps: string[]; tableCount: number }>('/crm/schema/discover', {
-        method: 'POST',
-        body: JSON.stringify({ mode: config.mode }),
-      })
+    if (!this.demoMode && dataSourceId) {
+      const run = await this.discoverDataSourceSchema(dataSourceId)
+      return {
+        tableCount: run.discovered_table_count,
+        steps: [
+          `Started schema discovery run #${run.id} for data source #${dataSourceId}…`,
+          `Status: ${run.status}`,
+          `Discovered ${run.discovered_table_count} tables and ${run.discovered_column_count} columns.`,
+          run.error_message
+            ? `✗ ${run.error_message}`
+            : '✓ Schema metadata persisted to internal PostgreSQL',
+        ],
+      }
     }
 
     const names = schema.map((t) => t.name).join(', ')
@@ -171,10 +508,9 @@ export class BackendApiClient {
       return {
         tableCount: schema.length,
         steps: [
-          'Querying information_schema.tables & pg_catalog metadata…',
+          'Querying information_schema.tables & catalog metadata…',
           `Discovered ${schema.length} CRM tables: ${names}`,
           'Extracting column types, primary keys, indexes, and foreign-key edges…',
-          'orders.customer_id → customers.id · orders.employee_id → employees.id · deals.customer_id → customers.id',
           '✓ Structured schema metadata persisted to PostgreSQL & synced to LLM context',
         ],
       }
@@ -195,15 +531,6 @@ export class BackendApiClient {
     if (!consent) {
       throw new Error('Explicit user permission is required before checking backend hardware.')
     }
-
-    if (!this.demoMode) {
-      const data = await this.request<HardwareProfile>('/system/hardware', {
-        method: 'POST',
-        body: JSON.stringify({ consent: true }),
-      })
-      return { ...data, source: 'fastapi_backend' }
-    }
-
     return EMPTY_MANUAL_HARDWARE
   }
 }

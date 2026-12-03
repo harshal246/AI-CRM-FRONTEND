@@ -1,19 +1,18 @@
-import { useState } from 'react'
+import { motion } from 'motion/react'
 import {
   Bot,
-  Cloud,
   Cpu,
   Database,
   LayoutDashboard,
   LogOut,
   Network,
-  Search,
   Settings,
-  Shield,
   Table2,
 } from 'lucide-react'
+import { DEMO_USERS } from '../data/seed'
 import { useApp } from '../context/AppContext'
 import type { NavSection, Permission } from '../types/crm'
+import { Logo } from './Logo'
 
 interface NavItem {
   id: NavSection
@@ -27,9 +26,8 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'assistant', label: 'AI Assistant', icon: Bot, permission: 'use_ai_chat' },
   { id: 'crm', label: 'CRM Data', icon: Table2, permission: 'view_crm_data' },
   { id: 'models', label: 'LLM & Hardware', icon: Cpu },
-  { id: 'connect', label: 'Connect DB', icon: Network, permission: 'manage_connections' },
+  { id: 'connect', label: 'Integrations', icon: Network, permission: 'manage_connections' },
   { id: 'schema', label: 'Schema', icon: Database, permission: 'manage_schema' },
-  { id: 'security', label: 'Security', icon: Shield, permission: 'manage_rbac' },
 ]
 
 export function Sidebar({
@@ -39,19 +37,11 @@ export function Sidebar({
   open: boolean
   onClose: () => void
 }) {
-  const { company, activeNav, setActiveNav, can, logout } = useApp()
-  const [filter, setFilter] = useState('')
+  const { company, activeNav, setActiveNav, can, logout, user, switchDemoRole, db } = useApp()
 
   const visibleNav = NAV_ITEMS.filter((item) => {
-    const permitted = !item.permission
-      ? true
-      : item.id === 'security'
-        ? can('manage_rbac') || can('view_audit_logs') || can('manage_security')
-        : can(item.permission)
-
-    if (!permitted) return false
-    if (!filter.trim()) return true
-    return item.label.toLowerCase().includes(filter.trim().toLowerCase())
+    if (!item.permission) return true
+    return can(item.permission)
   })
 
   const go = (id: NavSection) => {
@@ -62,56 +52,86 @@ export function Sidebar({
   return (
     <aside className={`sidebar ${open ? 'open' : ''}`}>
       <div>
-        <div className="brand-row">
-          <div className="brand-mark">
-            <Cloud size={17} />
-          </div>
-          <div className="brand-name">{company.companyName} CRM</div>
-        </div>
-
-        <div className="sidebar-search">
-          <Search
-            size={14}
-            style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }}
-          />
-          <input
-            placeholder="Find something"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            aria-label="Filter navigation"
-          />
-        </div>
+        <Logo size="md" subtitle={company.companyName} />
 
         <nav className="sidebar-nav" aria-label="Main navigation">
           {visibleNav.map((item) => {
             const Icon = item.icon
+            const isActive = activeNav === item.id
             return (
               <button
                 key={item.id}
                 type="button"
-                className={`side-link ${activeNav === item.id ? 'active' : ''}`}
+                className={`side-link ${isActive ? 'active' : ''}`}
                 onClick={() => go(item.id)}
               >
+                {isActive && (
+                  <motion.span
+                    layoutId="sidebarActivePill"
+                    className="side-link-bg"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  />
+                )}
                 <Icon size={16} />
-                {item.label}
+                <span>{item.label}</span>
+                {item.id === 'crm' && <span className="side-badge">{db.customers.length}</span>}
               </button>
             )
           })}
+
+          <button
+            type="button"
+            className={`side-link ${activeNav === 'settings' ? 'active' : ''}`}
+            onClick={() => go('settings')}
+          >
+            {activeNav === 'settings' && (
+              <motion.span
+                layoutId="sidebarActivePill"
+                className="side-link-bg"
+                transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+              />
+            )}
+            <Settings size={16} />
+            <span>Settings</span>
+          </button>
         </nav>
+
+        <div className="sidebar-section-label">Members</div>
+        <div className="sidebar-members">
+          {DEMO_USERS.map((member) => {
+            const initials = member.name
+              .split(' ')
+              .map((n) => n[0])
+              .join('')
+              .slice(0, 2)
+            const active = user?.id === member.id
+            return (
+              <button
+                key={member.id}
+                type="button"
+                className={`member-btn ${active ? 'active' : ''}`}
+                onClick={() => switchDemoRole(member.role)}
+                title={`Switch to ${member.name} (${member.role})`}
+              >
+                <div className={`avatar ${active ? 'avatar-online' : ''}`} style={{ width: 26, height: 26, fontSize: 10 }}>
+                  {initials}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {member.name}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>{member.role}</div>
+                </div>
+              </button>
+            )
+          })}
+        </div>
       </div>
 
       <div className="sidebar-footer">
-        <button
-          type="button"
-          className={`side-link ${activeNav === 'settings' ? 'active' : ''}`}
-          onClick={() => go('settings')}
-        >
-          <Settings size={16} />
-          Settings
-        </button>
         <button type="button" className="side-link" onClick={logout}>
           <LogOut size={16} />
-          Log out
+          <span>Log out</span>
         </button>
       </div>
     </aside>
