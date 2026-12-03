@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { LoginView } from './components/LoginView'
 import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
@@ -9,7 +10,6 @@ import { CrmExplorerView } from './views/CrmExplorerView'
 import { HardwareModelsView } from './views/HardwareModelsView'
 import { OverviewView } from './views/OverviewView'
 import { SchemaExplorerView } from './views/SchemaExplorerView'
-import { SecurityRbacView } from './views/SecurityRbacView'
 import { SettingsView } from './views/SettingsView'
 
 function WorkspaceShell() {
@@ -19,8 +19,31 @@ function WorkspaceShell() {
   if (!user) {
     return (
       <>
-        <LoginView />
-        {toastMessage && <div className="toast">{toastMessage}</div>}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key="login"
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            <LoginView />
+          </motion.div>
+        </AnimatePresence>
+        <AnimatePresence>
+          {toastMessage && (
+            <motion.div
+              className="toast"
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, y: 16, x: '-50%' }}
+              animate={{ opacity: 1, y: 0, x: '-50%' }}
+              exit={{ opacity: 0, y: 12, x: '-50%' }}
+            >
+              {toastMessage}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </>
     )
   }
@@ -39,12 +62,6 @@ function WorkspaceShell() {
         return can('manage_connections') ? <ConnectCrmView /> : <OverviewView />
       case 'schema':
         return can('manage_schema') ? <SchemaExplorerView /> : <OverviewView />
-      case 'security':
-        return can('manage_rbac') || can('view_audit_logs') || can('manage_security') ? (
-          <SecurityRbacView />
-        ) : (
-          <OverviewView />
-        )
       case 'settings':
         return <SettingsView />
     }
@@ -55,22 +72,50 @@ function WorkspaceShell() {
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="workspace-area">
         <TopBar onMenu={() => setSidebarOpen((v) => !v)} />
-        <main className="page-body">{renderMainView()}</main>
+        <main className="page-body">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeNav}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+            >
+              {activeNav === 'overview' ? (
+                renderMainView()
+              ) : (
+                <div className="page-inner">{renderMainView()}</div>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
       </div>
-      {toastMessage && (
-        <div className="toast" role="status" aria-live="polite">
-          {toastMessage}
-        </div>
-      )}
+
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            className="toast"
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 16, x: '-50%' }}
+            animate={{ opacity: 1, y: 0, x: '-50%' }}
+            exit={{ opacity: 0, y: 12, x: '-50%' }}
+          >
+            {toastMessage}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
 
 export function App() {
   return (
-    <AppProvider>
-      <WorkspaceShell />
-    </AppProvider>
+    <MotionConfig reducedMotion="user">
+      <AppProvider>
+        <WorkspaceShell />
+      </AppProvider>
+    </MotionConfig>
   )
 }
 

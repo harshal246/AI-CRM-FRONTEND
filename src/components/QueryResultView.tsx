@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { ChevronDown, ChevronRight, Copy, Download, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { exportRowsToCsv } from '../services/apiClient'
@@ -72,30 +73,44 @@ export function QueryResultView({ result }: { result: AiQueryResult }) {
         </span>
       </div>
 
-      {showTrace && (
-        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 4, fontSize: 12, color: 'var(--muted)' }}>
-          {result.trace.map((step) => (
-            <li key={step.step}>
-              <strong style={{ color: 'var(--ink)' }}>{step.step}. {step.label}:</strong> {step.detail}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {showSql && (
-        <div style={{ position: 'relative' }}>
-          <pre style={{ paddingRight: 38, margin: 0 }}>{result.generatedQuery}</pre>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={copyQuery}
-            title="Copy query"
-            style={{ position: 'absolute', top: 6, right: 6, width: 26, height: 26 }}
+      <AnimatePresence>
+        {showTrace && (
+          <motion.ul
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 4, fontSize: 12, color: 'var(--muted)', overflow: 'hidden' }}
           >
-            <Copy size={12} />
-          </button>
-        </div>
-      )}
+            {result.trace.map((step) => (
+              <li key={step.step}>
+                <strong style={{ color: 'var(--ink)' }}>{step.step}. {step.label}:</strong> {step.detail}
+              </li>
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showSql && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            style={{ position: 'relative', overflow: 'hidden' }}
+          >
+            <pre style={{ paddingRight: 38, margin: 0 }}>{result.generatedQuery}</pre>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={copyQuery}
+              title="Copy query"
+              style={{ position: 'absolute', top: 6, right: 6, width: 26, height: 26 }}
+            >
+              <Copy size={12} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {result.rows.length > 0 && (
         <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10, padding: 6 }}>

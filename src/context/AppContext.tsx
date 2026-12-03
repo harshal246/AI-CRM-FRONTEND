@@ -6,6 +6,7 @@ import {
   getCompanyConfigFromEnv,
   INITIAL_BUSINESS_DEFINITIONS,
   INITIAL_CONNECTION_CONFIG,
+  INITIAL_INTEGRATIONS,
   INITIAL_SCHEMA_TABLES,
   INITIAL_SECURITY_SETTINGS,
   ROLE_DEFINITIONS,
@@ -15,12 +16,23 @@ import { EMPTY_MANUAL_HARDWARE } from '../services/llmAdvisor'
 import { hasPermission } from '../services/rbac'
 import type {
   AuditLogEntry,
+  BackendConversation,
+  BackendDataSource,
+  BackendDiscoveryRun,
+  BackendGlossaryTerm,
+  BackendHealthResponse,
+  BackendSchema,
+  BackendTable,
+  BackendTableDetail,
   BusinessDefinition,
   ChatMessage,
   ChatThread,
   CompanyConfig,
+  CrmApiProvider,
   CrmConnectionConfig,
   CrmDatabase,
+  CrmIntegrationItem,
+  CrmIntegrationProvider,
   CrmTableName,
   EmployeeUser,
   HardwarePermissionState,
@@ -32,6 +44,7 @@ import type {
   RoleId,
   SchemaTable,
   SecuritySettings,
+  ZohoStartAuthPayload,
 } from '../types/crm'
 
 type ThemeMode = 'light' | 'dark'
@@ -72,11 +85,48 @@ interface AppContextValue {
   setRevenueRule: (rule: RevenueRule) => void
   buildLlmSchemaJson: () => string
 
-  // Connection
+  // Connection & CRM Integrations
+  integrations: CrmIntegrationItem[]
+  connectProvider: (provider: CrmIntegrationProvider) => Promise<void>
+  disconnectProvider: (id: string) => Promise<void>
   connection: CrmConnectionConfig
   updateConnection: (partial: Partial<CrmConnectionConfig>) => void
   testCrmConnection: (onStep: (line: string) => void) => Promise<boolean>
   discoverCrmSchema: (onStep: (line: string) => void) => Promise<void>
+
+  // Live FastAPI Backend State & Actions
+  backendHealth: BackendHealthResponse | null
+  backendDataSources: BackendDataSource[]
+  activeDataSourceId: number | null
+  setActiveDataSourceId: (id: number | null) => void
+  backendDiscoveryRuns: BackendDiscoveryRun[]
+  backendSchemas: BackendSchema[]
+  backendTables: BackendTable[]
+  backendTableDetail: BackendTableDetail | null
+  backendGlossary: BackendGlossaryTerm[]
+  backendConversations: BackendConversation[]
+  refreshBackendState: () => Promise<void>
+  saveBackendDataSource: (name?: string) => Promise<BackendDataSource | null>
+  testBackendDataSource: (id: number) => Promise<boolean>
+  deleteBackendDataSource: (id: number) => Promise<void>
+  enableAllBackendTables: (id: number) => Promise<void>
+  loadBackendTableDetail: (tableId: number) => Promise<void>
+  saveBackendTableDescription: (tableId: number, description: string | null) => Promise<void>
+  toggleBackendTableEnabled: (tableId: number, isEnabled: boolean) => Promise<void>
+  saveBackendColumnDescription: (columnId: number, description: string | null) => Promise<void>
+  updateBackendColumnSettings: (
+    columnId: number,
+    settings: { is_queryable?: boolean; is_sensitive?: boolean }
+  ) => Promise<void>
+  addBackendGlossaryTerm: (payload: {
+    term: string
+    description: string
+    mapped_table_id?: number | null
+    mapped_column_id?: number | null
+    mapped_value?: string | null
+  }) => Promise<void>
+  startZohoOAuth: (payload: ZohoStartAuthPayload) => Promise<void>
+  loadBackendConversationMessages: (conversationId: number) => Promise<void>
 
   // Chat & AI
   threads: ChatThread[]
@@ -120,6 +170,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [schema, setSchema] = useState<SchemaTable[]>(INITIAL_SCHEMA_TABLES)
   const [businessDefs, setBusinessDefs] = useState<BusinessDefinition[]>(INITIAL_BUSINESS_DEFINITIONS)
   const [revenueRule, setRevenueRuleState] = useState<RevenueRule>('completed_orders')
+  const [integrations, setIntegrations] = useState<CrmIntegrationItem[]>(INITIAL_INTEGRATIONS)
   const [connection, setConnection] = useState<CrmConnectionConfig>(INITIAL_CONNECTION_CONFIG)
   const [threads, setThreads] = useState<ChatThread[]>(createInitialChatThreads)
   const [activeThreadId, setActiveThreadId] = useState<string>('thread-welcome')
@@ -132,6 +183,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [hardwarePermission, setHardwarePermission] = useState<HardwarePermissionState>('prompt')
   const [hardwareScanning, setHardwareScanning] = useState<boolean>(false)
   const [hardwareProfile, setHardwareProfile] = useState<HardwareProfile>(EMPTY_MANUAL_HARDWARE)
+
+  const [backendHealth, setBackendHealth] = useState<BackendHealthResponse | null>(null)
+  const [backendDataSources, setBackendDataSources] = useState<BackendDataSource[]>([])
+  const [activeDataSourceId, setActiveDataSourceId] = useState<number | null>(null)
+  const [backendDiscoveryRuns, setBackendDiscoveryRuns] = useState<BackendDiscoveryRun[]>([])
+  const [backendSchemas, setBackendSchemas] = useState<BackendSchema[]>([])
+  const [backendTables, setBackendTables] = useState<BackendTable[]>([])
+  const [backendTableDetail, setBackendTableDetail] = useState<BackendTableDetail | null>(null)
+  const [backendGlossary, setBackendGlossary] = useState<BackendGlossaryTerm[]>([])
+  const [backendConversations, setBackendConversations] = useState<BackendConversation[]>([])
+  const backendThreadMapRef = useRef<Record<string, number>>({})
 
   const apiRef = useRef<BackendApiClient>(new BackendApiClient(company))
   const toastTimerRef = useRef<number | null>(null)
@@ -293,6 +355,139 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setConnection((prev) => ({ ...prev, ...partial }))
   }, [])
 
+  const loadDataSourceMetadata = useCallback(async (dsId: number) => {
+    if (company.demoMode) return
+    try {
+      const [runs, schemas, tables, glossary] = await Promise.all([
+        apiRef.current.getDiscoveryStatus(dsId),
+        apiRef.current.listSchemas(dsId),
+        apiRef.current.listTables(dsId),
+        apiRef.current.listGlossaryTerms(dsId),
+      ])
+      setBackendDiscoveryRuns(runs)
+      setBackendSchemas(schemas)
+      setBackendTables(tables)
+      setBackendGlossary(glossary)
+      if (tables.length > 0) {
+        const detail = await apiRef.current.getTableDetail(tables[0].id)
+        setBackendTableDetail(detail)
+      } else {
+        setBackendTableDetail(null)
+      }
+    } catch {
+      // Metadata may not exist yet before first schema discovery
+    }
+  }, [company.demoMode])
+
+  const refreshBackendState = useCallback(async () => {
+    if (company.demoMode) {
+      setBackendHealth({
+        status: 'ok',
+        internal_db: 'connected',
+        ollama: { reachable: true, configured_model: company.ollamaModel },
+      })
+      return
+    }
+    try {
+      const [health, sources, convs] = await Promise.all([
+        apiRef.current.checkHealth(),
+        apiRef.current.listDataSources(),
+        apiRef.current.listConversations(),
+      ])
+      setBackendHealth(health)
+      setBackendDataSources(sources)
+      setBackendConversations(convs)
+
+      const params = new URLSearchParams(window.location.search)
+      const zohoDsId = params.get('ds_id')
+      if (params.get('zoho_connected') === '1' && zohoDsId) {
+        const parsedId = Number(zohoDsId)
+        if (Number.isFinite(parsedId)) {
+          setActiveDataSourceId(parsedId)
+          setIntegrations((prev) =>
+            prev.map((item) =>
+              item.provider === 'zoho_people'
+                ? { ...item, status: 'connected', lastSyncedAt: 'OAuth Connected' }
+                : item
+            )
+          )
+          showToast(`Zoho People connected (Data Source #${parsedId})`)
+          window.history.replaceState({}, '', window.location.pathname)
+          return
+        }
+      }
+
+      if (sources.length > 0 && activeDataSourceId === null) {
+        setActiveDataSourceId(sources[0].id)
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to reach FastAPI backend')
+    }
+  }, [company.demoMode, company.ollamaModel, activeDataSourceId, showToast])
+
+  useEffect(() => {
+    void refreshBackendState()
+  }, [refreshBackendState])
+
+  useEffect(() => {
+    if (!company.demoMode && activeDataSourceId !== null) {
+      void loadDataSourceMetadata(activeDataSourceId)
+    }
+  }, [company.demoMode, activeDataSourceId, loadDataSourceMetadata])
+
+  const connectProvider = useCallback(
+    async (provider: CrmIntegrationProvider) => {
+      const res = await apiRef.current.connectIntegration(provider, connection)
+      if (res.status === 'oauth_redirect' && res.authorizationUrl) {
+        window.location.href = res.authorizationUrl
+        return
+      }
+      const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      setIntegrations((prev) =>
+        prev.map((item) =>
+          item.provider === provider ? { ...item, status: 'connected', lastSyncedAt: now } : item
+        )
+      )
+      if (provider === 'database') {
+        setConnection((prev) => ({ ...prev, mode: 'database', connected: true, lastSyncedAt: now }))
+      } else {
+        const providerMap: Record<Exclude<CrmIntegrationProvider, 'database'>, { label: CrmApiProvider; endpoint: string }> = {
+          zoho_people: { label: 'Zoho People OAuth', endpoint: 'https://people.zoho.in/people/api' },
+          zoho_crm: { label: 'Zoho CRM API', endpoint: 'https://www.zohoapis.com/crm/v6' },
+          salesforce: { label: 'Salesforce REST', endpoint: 'https://login.salesforce.com/services/data/v60.0' },
+          hubspot: { label: 'HubSpot CRM v3', endpoint: 'https://api.hubapi.com/crm/v3' },
+          pipedrive: { label: 'Pipedrive REST', endpoint: 'https://api.pipedrive.com/v1' },
+          dynamics365: { label: 'Microsoft Dynamics 365', endpoint: 'https://org.api.crm.dynamics.com/api/data/v9.2' },
+          freshsales: { label: 'Freshsales CRM', endpoint: 'https://domain.freshsales.io/api' },
+        }
+        const meta = providerMap[provider]
+        setConnection((prev) => ({
+          ...prev,
+          mode: 'api',
+          apiProvider: meta.label,
+          apiBaseEndpoint: meta.endpoint,
+          connected: true,
+          lastSyncedAt: now,
+        }))
+      }
+      showToast(`Connected ${provider.replace('_', ' ')}`)
+    },
+    [connection, showToast]
+  )
+
+  const disconnectProvider = useCallback(
+    async (id: string) => {
+      await apiRef.current.disconnectIntegration(id)
+      setIntegrations((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, status: 'available', lastSyncedAt: undefined } : item
+        )
+      )
+      showToast('Integration disconnected')
+    },
+    [showToast]
+  )
+
   const testCrmConnection = useCallback(
     async (onStep: (line: string) => void): Promise<boolean> => {
       setConnection((prev) => ({ ...prev, connected: false }))
@@ -317,10 +512,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const discoverCrmSchema = useCallback(
     async (onStep: (line: string) => void) => {
-      const result = await apiRef.current.discoverSchema(connection, schema)
+      const result = await apiRef.current.discoverSchema(
+        connection,
+        schema,
+        activeDataSourceId ?? undefined
+      )
       for (const line of result.steps) {
         onStep(line)
-        await new Promise((r) => setTimeout(r, 280))
+        await new Promise((r) => setTimeout(r, 200))
+      }
+      if (!company.demoMode && activeDataSourceId !== null) {
+        await loadDataSourceMetadata(activeDataSourceId)
       }
       setConnection((prev) => ({
         ...prev,
@@ -329,7 +531,172 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }))
       showToast(`Discovered ${result.tableCount} tables`)
     },
-    [connection, schema, showToast]
+    [connection, schema, activeDataSourceId, company.demoMode, loadDataSourceMetadata, showToast]
+  )
+
+  const saveBackendDataSource = useCallback(
+    async (name?: string): Promise<BackendDataSource | null> => {
+      if (company.demoMode) {
+        showToast('Switch off Sandbox Mode in Settings to save to FastAPI')
+        return null
+      }
+      const created = await apiRef.current.createDataSource(connection, name)
+      setBackendDataSources((prev) => [created, ...prev])
+      setActiveDataSourceId(created.id)
+      setConnection((prev) => ({ ...prev, connected: true }))
+      showToast(`Saved data source "${created.name}" (#${created.id})`)
+      return created
+    },
+    [company.demoMode, connection, showToast]
+  )
+
+  const testBackendDataSource = useCallback(
+    async (id: number): Promise<boolean> => {
+      const res = await apiRef.current.testSavedDataSource(id)
+      showToast(res.success ? `✓ ${res.message}` : `✗ ${res.message}`)
+      await refreshBackendState()
+      return res.success
+    },
+    [refreshBackendState, showToast]
+  )
+
+  const deleteBackendDataSource = useCallback(
+    async (id: number) => {
+      await apiRef.current.deleteDataSource(id)
+      setBackendDataSources((prev) => prev.filter((ds) => ds.id !== id))
+      if (activeDataSourceId === id) {
+        setActiveDataSourceId(null)
+        setBackendTables([])
+        setBackendSchemas([])
+        setBackendTableDetail(null)
+      }
+      showToast(`Deleted data source #${id}`)
+    },
+    [activeDataSourceId, showToast]
+  )
+
+  const enableAllBackendTables = useCallback(
+    async (id: number) => {
+      const res = await apiRef.current.enableAllTablesAndColumns(id)
+      await loadDataSourceMetadata(id)
+      showToast(`Enabled ${res.tables_enabled ?? 0} tables & ${res.columns_enabled ?? 0} columns`)
+    },
+    [loadDataSourceMetadata, showToast]
+  )
+
+  const loadBackendTableDetail = useCallback(async (tableId: number) => {
+    const detail = await apiRef.current.getTableDetail(tableId)
+    setBackendTableDetail(detail)
+  }, [])
+
+  const saveBackendTableDescription = useCallback(
+    async (tableId: number, description: string | null) => {
+      const updated = await apiRef.current.updateTableDescription(tableId, description)
+      setBackendTables((prev) => prev.map((t) => (t.id === tableId ? updated : t)))
+      setBackendTableDetail((prev) => (prev && prev.id === tableId ? { ...prev, ...updated } : prev))
+      showToast('Table description saved')
+    },
+    [showToast]
+  )
+
+  const toggleBackendTableEnabled = useCallback(
+    async (tableId: number, isEnabled: boolean) => {
+      const updated = await apiRef.current.updateTableQuerySettings(tableId, isEnabled)
+      setBackendTables((prev) => prev.map((t) => (t.id === tableId ? updated : t)))
+      setBackendTableDetail((prev) => (prev && prev.id === tableId ? { ...prev, ...updated } : prev))
+      showToast(isEnabled ? 'Table enabled for AI' : 'Table disabled for AI')
+    },
+    [showToast]
+  )
+
+  const saveBackendColumnDescription = useCallback(
+    async (columnId: number, description: string | null) => {
+      const updated = await apiRef.current.updateColumnDescription(columnId, description)
+      setBackendTableDetail((prev) =>
+        prev
+          ? { ...prev, columns: prev.columns.map((c) => (c.id === columnId ? updated : c)) }
+          : prev
+      )
+      showToast('Column description saved')
+    },
+    [showToast]
+  )
+
+  const updateBackendColumnSettings = useCallback(
+    async (columnId: number, settings: { is_queryable?: boolean; is_sensitive?: boolean }) => {
+      const updated = await apiRef.current.updateColumnQuerySettings(columnId, settings)
+      setBackendTableDetail((prev) =>
+        prev
+          ? { ...prev, columns: prev.columns.map((c) => (c.id === columnId ? updated : c)) }
+          : prev
+      )
+      showToast('Column settings updated')
+    },
+    [showToast]
+  )
+
+  const addBackendGlossaryTerm = useCallback(
+    async (payload: {
+      term: string
+      description: string
+      mapped_table_id?: number | null
+      mapped_column_id?: number | null
+      mapped_value?: string | null
+    }) => {
+      if (!activeDataSourceId) {
+        showToast('Select a data source first')
+        return
+      }
+      const created = await apiRef.current.createGlossaryTerm({
+        data_source_id: activeDataSourceId,
+        ...payload,
+      })
+      setBackendGlossary((prev) => [...prev, created])
+      showToast(`Added glossary term "${created.term}"`)
+    },
+    [activeDataSourceId, showToast]
+  )
+
+  const startZohoOAuth = useCallback(
+    async (payload: ZohoStartAuthPayload) => {
+      if (company.demoMode) {
+        showToast('Switch off Sandbox Mode in Settings to run live Zoho OAuth')
+        return
+      }
+      const res = await apiRef.current.startZohoOAuth(payload)
+      window.location.href = res.authorize_url
+    },
+    [company.demoMode, showToast]
+  )
+
+  const loadBackendConversationMessages = useCallback(
+    async (conversationId: number) => {
+      const msgs = await apiRef.current.listConversationMessages(conversationId)
+      const threadId = `backend-conv-${conversationId}`
+      backendThreadMapRef.current[threadId] = conversationId
+      const existing = threads.find((t) => t.id === threadId)
+      const mapped: ChatMessage[] = msgs.map((m) => ({
+        id: `bmsg-${m.id}`,
+        role: m.role === 'user' ? 'user' : 'assistant',
+        content: m.content,
+        timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      }))
+      if (!existing) {
+        const convMeta = backendConversations.find((c) => c.id === conversationId)
+        setThreads((prev) => [
+          {
+            id: threadId,
+            title: convMeta?.title || `Conversation #${conversationId}`,
+            createdAt: convMeta ? new Date(convMeta.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+            updatedAt: '',
+            messages: mapped,
+          },
+          ...prev,
+        ])
+      }
+      setActiveThreadId(threadId)
+    },
+    [threads, backendConversations]
   )
 
   const createNewThread = useCallback(() => {
@@ -405,6 +772,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const result = await apiRef.current.askAi({
           question,
           conversationId: threadId,
+          backendConversationId: backendThreadMapRef.current[threadId],
+          dataSourceId: activeDataSourceId ?? undefined,
           db,
           schema,
           user,
@@ -413,6 +782,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           connection,
           revenueRule,
         })
+
+        if (result.backendConversationId) {
+          backendThreadMapRef.current[threadId] = result.backendConversationId
+        }
 
         const assistantMsg: ChatMessage = {
           id: `a-${Date.now()}`,
@@ -461,7 +834,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setIsAskingAi(false)
       }
     },
-    [user, activeThreadId, db, schema, roles, security, connection, revenueRule]
+    [user, activeThreadId, activeDataSourceId, db, schema, roles, security, connection, revenueRule]
   )
 
   const toggleRolePermission = useCallback((roleId: RoleId, permission: Permission) => {
@@ -534,10 +907,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       revenueRule,
       setRevenueRule,
       buildLlmSchemaJson,
+      integrations,
+      connectProvider,
+      disconnectProvider,
       connection,
       updateConnection,
       testCrmConnection,
       discoverCrmSchema,
+      backendHealth,
+      backendDataSources,
+      activeDataSourceId,
+      setActiveDataSourceId,
+      backendDiscoveryRuns,
+      backendSchemas,
+      backendTables,
+      backendTableDetail,
+      backendGlossary,
+      backendConversations,
+      refreshBackendState,
+      saveBackendDataSource,
+      testBackendDataSource,
+      deleteBackendDataSource,
+      enableAllBackendTables,
+      loadBackendTableDetail,
+      saveBackendTableDescription,
+      toggleBackendTableEnabled,
+      saveBackendColumnDescription,
+      updateBackendColumnSettings,
+      addBackendGlossaryTerm,
+      startZohoOAuth,
+      loadBackendConversationMessages,
       threads,
       activeThreadId,
       setActiveThreadId,
@@ -583,10 +982,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       revenueRule,
       setRevenueRule,
       buildLlmSchemaJson,
+      integrations,
+      connectProvider,
+      disconnectProvider,
       connection,
       updateConnection,
       testCrmConnection,
       discoverCrmSchema,
+      backendHealth,
+      backendDataSources,
+      activeDataSourceId,
+      setActiveDataSourceId,
+      backendDiscoveryRuns,
+      backendSchemas,
+      backendTables,
+      backendTableDetail,
+      backendGlossary,
+      backendConversations,
+      refreshBackendState,
+      saveBackendDataSource,
+      testBackendDataSource,
+      deleteBackendDataSource,
+      enableAllBackendTables,
+      loadBackendTableDetail,
+      saveBackendTableDescription,
+      toggleBackendTableEnabled,
+      saveBackendColumnDescription,
+      updateBackendColumnSettings,
+      addBackendGlossaryTerm,
+      startZohoOAuth,
+      loadBackendConversationMessages,
       threads,
       activeThreadId,
       setActiveThreadId,

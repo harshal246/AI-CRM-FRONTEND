@@ -148,8 +148,152 @@ export interface BusinessDefinition {
 }
 
 export type ConnectionMode = 'database' | 'api'
-export type DatabaseDriver = 'PostgreSQL' | 'MySQL' | 'SQL Server'
-export type CrmApiProvider = 'Salesforce REST' | 'HubSpot CRM v3' | 'Zoho Bigin API' | 'Custom REST / OAuth2'
+export type DatabaseDriver = 'PostgreSQL' | 'MySQL' | 'SQLite' | 'SQL Server' | 'Oracle'
+export type CrmApiProvider =
+  | 'Zoho People OAuth'
+  | 'Zoho CRM API'
+  | 'Salesforce REST'
+  | 'HubSpot CRM v3'
+  | 'Pipedrive REST'
+  | 'Microsoft Dynamics 365'
+  | 'Freshsales CRM'
+  | 'Custom REST / OAuth2'
+export type CrmIntegrationProvider =
+  | 'zoho_people'
+  | 'zoho_crm'
+  | 'salesforce'
+  | 'hubspot'
+  | 'pipedrive'
+  | 'dynamics365'
+  | 'freshsales'
+  | 'database'
+
+export interface CrmIntegrationItem {
+  id: string
+  provider: CrmIntegrationProvider
+  name: string
+  subtitle: string
+  authType?: 'OAuth 2.0' | 'API Key' | 'SQL'
+  defaultEndpoint?: string
+  supportsLiveOAuth?: boolean
+  status: 'connected' | 'available'
+  lastSyncedAt?: string
+}
+
+export interface BackendHealthResponse {
+  status: string
+  internal_db: string
+  ollama: {
+    reachable?: boolean
+    base_url?: string
+    configured_model?: string
+    models?: string[]
+    error?: string
+  }
+}
+
+export interface BackendDataSource {
+  id: number
+  name: string
+  database_type: string
+  host: string
+  port: number
+  database_name: string
+  username: string
+  schema_name: string | null
+  connection_status: string
+  last_tested_at: string | null
+  created_at: string
+}
+
+export interface BackendDiscoveryRun {
+  id: number
+  data_source_id: number
+  started_at: string
+  completed_at: string | null
+  status: string
+  error_message: string | null
+  discovered_table_count: number
+  discovered_column_count: number
+}
+
+export interface BackendSchema {
+  id: number
+  data_source_id: number
+  schema_name: string
+  description: string | null
+}
+
+export interface BackendColumn {
+  id: number
+  table_id: number
+  column_name: string
+  data_type: string
+  is_nullable: boolean
+  default_value: string | null
+  is_primary_key: boolean
+  ordinal_position: number
+  technical_description: string | null
+  business_description: string | null
+  is_sensitive: boolean
+  is_queryable: boolean
+}
+
+export interface BackendForeignKey {
+  constraint_name: string | null
+  columns: string[]
+  referenced_table: string | null
+  referenced_columns: string[]
+}
+
+export interface BackendTable {
+  id: number
+  schema_id: number
+  table_name: string
+  table_type: string
+  technical_description: string | null
+  business_description: string | null
+  is_enabled: boolean
+  last_discovered_at: string
+}
+
+export interface BackendTableDetail extends BackendTable {
+  columns: BackendColumn[]
+  foreign_keys: BackendForeignKey[]
+}
+
+export interface BackendGlossaryTerm {
+  id: number
+  data_source_id: number
+  term: string
+  description: string
+  mapped_table_id: number | null
+  mapped_column_id: number | null
+  mapped_value: string | null
+}
+
+export interface BackendConversation {
+  id: number
+  data_source_id: number
+  title: string | null
+  created_at: string
+}
+
+export interface BackendMessage {
+  id: number
+  conversation_id: number
+  role: string
+  content: string
+  created_at: string
+}
+
+export interface ZohoStartAuthPayload {
+  name: string
+  dc: string
+  client_id: string
+  client_secret: string
+  redirect_uri?: string
+}
 
 export interface CrmConnectionConfig {
   mode: ConnectionMode
@@ -161,6 +305,7 @@ export interface CrmConnectionConfig {
   host: string
   port: string
   databaseName: string
+  schemaName: string
   username: string
   passwordMasked: string
   readOnlyRoleVerified: boolean
@@ -308,5 +453,4 @@ export type NavSection =
   | 'models'
   | 'connect'
   | 'schema'
-  | 'security'
   | 'settings'
