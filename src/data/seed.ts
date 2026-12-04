@@ -248,22 +248,13 @@ export const INITIAL_CONNECTION_CONFIG: CrmConnectionConfig = {
 
 export const INITIAL_INTEGRATIONS = [
   {
-    id: 'int-zoho-people',
-    provider: 'zoho_people' as const,
-    name: 'Zoho People',
-    subtitle: 'Live OAuth 2.0 · Employees, Attendance, Leave, Departments',
-    authType: 'OAuth 2.0' as const,
-    defaultEndpoint: 'https://people.zoho.in/people/api',
+    id: 'int-zoho-mcp',
+    provider: 'zoho_mcp' as const,
+    name: 'Zoho MCP',
+    subtitle: 'Streamable HTTP · Zoho CRM, Zoho People, Zoho Cliq Tools',
+    authType: 'MCP' as const,
+    defaultEndpoint: 'https://server-supernova.zohomcp.in/mcp/.../message',
     supportsLiveOAuth: true,
-    status: 'available' as const,
-  },
-  {
-    id: 'int-zoho-crm',
-    provider: 'zoho_crm' as const,
-    name: 'Zoho CRM',
-    subtitle: 'OAuth 2.0 · Leads, Deals, Accounts, Contacts, Invoices',
-    authType: 'OAuth 2.0' as const,
-    defaultEndpoint: 'https://www.zohoapis.com/crm/v6',
     status: 'available' as const,
   },
   {
@@ -317,8 +308,7 @@ export const INITIAL_INTEGRATIONS = [
     name: 'Custom Database',
     subtitle: 'MySQL, PostgreSQL, SQLite, SQL Server, Oracle (Read-Only)',
     authType: 'SQL' as const,
-    status: 'connected' as const,
-    lastSyncedAt: 'POC Sandbox',
+    status: 'available' as const,
   },
 ]
 
@@ -478,7 +468,7 @@ export function createInitialChatThreads(): ChatThread[] {
   return [
     {
       id: 'thread-welcome',
-      title: 'Revenue & Pipeline Briefing',
+      title: 'New Chat',
       createdAt: now,
       updatedAt: now,
       messages: [
@@ -487,7 +477,7 @@ export function createInitialChatThreads(): ChatThread[] {
           role: 'assistant',
           timestamp: now,
           content:
-            'Welcome to your company-owned CRM AI Assistant. Ask questions in plain English—the FastAPI orchestrator uses your discovered schema and local Ollama model to plan a validated read-only query.',
+            'Connected to your AI CRM backend. Select a data source above and ask any question below.',
         },
       ],
     },

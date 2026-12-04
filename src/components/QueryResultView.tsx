@@ -6,11 +6,27 @@ import { exportRowsToCsv } from '../services/apiClient'
 import type { AiQueryResult } from '../types/crm'
 import { BarChart } from './Charts'
 
-function formatCell(col: string, val: string | number): string {
+function formatCell(col: string, val: unknown): string {
+  if (val === null || val === undefined) return '—'
   if (typeof val === 'number' && /(amount|revenue|value|target|quarter|purchases)/i.test(col)) {
     return `$${val.toLocaleString('en-US')}`
   }
+  if (typeof val === 'object') {
+    return JSON.stringify(val)
+  }
   return String(val)
+}
+
+function formatQueryDisplay(raw: string): string {
+  const trimmed = raw.trim()
+  if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+    try {
+      return JSON.stringify(JSON.parse(trimmed), null, 2)
+    } catch {
+      return raw
+    }
+  }
+  return raw
 }
 
 export function QueryResultView({ result }: { result: AiQueryResult }) {
@@ -27,6 +43,7 @@ export function QueryResultView({ result }: { result: AiQueryResult }) {
           ? { cls: 'err', label: 'Access Denied' }
           : { cls: 'warn', label: 'No Match' }
 
+  const hasGeneratedQuery = Boolean(result.generatedQuery && result.generatedQuery.trim())
   const canExport = can('export_data') && security.allowCsvExport && result.rows.length > 0
   const columns = result.rows.length > 0 ? Object.keys(result.rows[0]) : []
 
@@ -47,10 +64,12 @@ export function QueryResultView({ result }: { result: AiQueryResult }) {
           {statusChip.label}
         </span>
 
-        <button type="button" className="btn btn-sm" onClick={() => setShowSql((v) => !v)}>
-          {showSql ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          {result.operationType === 'sql' ? 'SQL' : 'API'}
-        </button>
+        {hasGeneratedQuery && (
+          <button type="button" className="btn btn-sm" onClick={() => setShowSql((v) => !v)}>
+            {showSql ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            {result.operationType === 'sql' ? 'SQL' : 'API'}
+          </button>
+        )}
 
         <button type="button" className="btn btn-sm" onClick={() => setShowTrace((v) => !v)}>
           {showTrace ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
@@ -91,14 +110,14 @@ export function QueryResultView({ result }: { result: AiQueryResult }) {
       </AnimatePresence>
 
       <AnimatePresence>
-        {showSql && (
+        {showSql && hasGeneratedQuery && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             style={{ position: 'relative', overflow: 'hidden' }}
           >
-            <pre style={{ paddingRight: 38, margin: 0 }}>{result.generatedQuery}</pre>
+            <pre style={{ paddingRight: 38, margin: 0 }}>{formatQueryDisplay(result.generatedQuery)}</pre>
             <button
               type="button"
               className="icon-btn"
@@ -126,9 +145,14 @@ export function QueryResultView({ result }: { result: AiQueryResult }) {
               <tbody>
                 {result.rows.map((row, idx) => (
                   <tr key={idx}>
-                    {columns.map((c) => (
-                      <td key={c}>{formatCell(c, row[c])}</td>
-                    ))}
+                    {columns.map((c) => {
+                      const text = formatCell(c, row[c])
+                      return (
+                        <td key={c} title={text}>
+                          {text}
+                        </td>
+                      )
+                    })}
                   </tr>
                 ))}
               </tbody>

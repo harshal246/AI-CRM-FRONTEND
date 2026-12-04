@@ -37,6 +37,7 @@ import type {
   EmployeeUser,
   HardwarePermissionState,
   HardwareProfile,
+  McpToolInfo,
   NavSection,
   Permission,
   RevenueRule,
@@ -44,6 +45,7 @@ import type {
   RoleId,
   SchemaTable,
   SecuritySettings,
+  ZohoMcpConnectPayload,
   ZohoStartAuthPayload,
 } from '../types/crm'
 
@@ -126,6 +128,9 @@ interface AppContextValue {
     mapped_value?: string | null
   }) => Promise<void>
   startZohoOAuth: (payload: ZohoStartAuthPayload) => Promise<void>
+  connectZohoMcp: (payload: ZohoMcpConnectPayload) => Promise<BackendDataSource | null>
+  mcpTools: McpToolInfo[]
+  loadZohoMcpTools: (dataSourceId?: number) => Promise<void>
   loadBackendConversationMessages: (conversationId: number) => Promise<void>
 
   // Chat & AI
@@ -171,7 +176,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [businessDefs, setBusinessDefs] = useState<BusinessDefinition[]>(INITIAL_BUSINESS_DEFINITIONS)
   const [revenueRule, setRevenueRuleState] = useState<RevenueRule>('completed_orders')
   const [integrations, setIntegrations] = useState<CrmIntegrationItem[]>(INITIAL_INTEGRATIONS)
-  const [connection, setConnection] = useState<CrmConnectionConfig>(INITIAL_CONNECTION_CONFIG)
+  const [connection, setConnection] = useState<CrmConnectionConfig>(() =>
+    company.demoMode
+      ? INITIAL_CONNECTION_CONFIG
+      : {
+          ...INITIAL_CONNECTION_CONFIG,
+          connected: false,
+          schemaDiscovered: false,
+          lastSyncedAt: '',
+          host: '',
+          port: '5432',
+          databaseName: '',
+          schemaName: '',
+          username: '',
+          passwordMasked: '',
+          readOnlyRoleVerified: false,
+        }
+  )
   const [threads, setThreads] = useState<ChatThread[]>(createInitialChatThreads)
   const [activeThreadId, setActiveThreadId] = useState<string>('thread-welcome')
   const [isAskingAi, setIsAskingAi] = useState(false)
@@ -193,6 +214,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [backendTableDetail, setBackendTableDetail] = useState<BackendTableDetail | null>(null)
   const [backendGlossary, setBackendGlossary] = useState<BackendGlossaryTerm[]>([])
   const [backendConversations, setBackendConversations] = useState<BackendConversation[]>([])
+  const [mcpTools, setMcpTools] = useState<McpToolInfo[]>([])
   const backendThreadMapRef = useRef<Record<string, number>>({})
 
   const apiRef = useRef<BackendApiClient>(new BackendApiClient(company))
@@ -398,6 +420,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setBackendDataSources(sources)
       setBackendConversations(convs)
 
+      // Sync connector card statuses with real saved backend data sources
+      const sqlDialects = new Set(['mysql', 'postgresql', 'sqlite', 'mssql', 'oracle'])
+      const hasMcp = sources.some((s) => s.database_type === 'zoho_mcp')
+      const hasSql = sources.some((s) => sqlDialects.has(s.database_type))
+      setIntegrations((prev) =>
+        prev.map((item) => {
+          if (item.provider === 'zoho_mcp') {
+            return { ...item, status: hasMcp ? 'connected' : 'available', lastSyncedAt: hasMcp ? 'Live MCP' : undefined }
+          }
+          if (item.provider === 'database') {
+            return { ...item, status: hasSql ? 'connected' : 'available', lastSyncedAt: hasSql ? 'SQL Connected' : undefined }
+          }
+          return item
+        })
+      )
+
       const params = new URLSearchParams(window.location.search)
       const zohoDsId = params.get('ds_id')
       if (params.get('zoho_connected') === '1' && zohoDsId) {
@@ -452,6 +490,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setConnection((prev) => ({ ...prev, mode: 'database', connected: true, lastSyncedAt: now }))
       } else {
         const providerMap: Record<Exclude<CrmIntegrationProvider, 'database'>, { label: CrmApiProvider; endpoint: string }> = {
+          zoho_mcp: { label: 'Zoho MCP (Server)', endpoint: 'https://server-supernova.zohomcp.in/mcp/.../message' },
           zoho_people: { label: 'Zoho People OAuth', endpoint: 'https://people.zoho.in/people/api' },
           zoho_crm: { label: 'Zoho CRM API', endpoint: 'https://www.zohoapis.com/crm/v6' },
           salesforce: { label: 'Salesforce REST', endpoint: 'https://login.salesforce.com/services/data/v60.0' },
@@ -541,13 +580,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return null
       }
       const created = await apiRef.current.createDataSource(connection, name)
+      try {
+        await apiRef.current.discoverDataSourceSchema(created.id)
+        await apiRef.current.enableAllTablesAndColumns(created.id)
+      } catch {
+        // User can still trigger discovery manually if source is unreachable
+      }
       setBackendDataSources((prev) => [created, ...prev])
       setActiveDataSourceId(created.id)
-      setConnection((prev) => ({ ...prev, connected: true }))
-      showToast(`Saved data source "${created.name}" (#${created.id})`)
+      setConnection((prev) => ({ ...prev, connected: true, schemaDiscovered: true }))
+      await refreshBackendState()
+      await loadDataSourceMetadata(created.id)
+      showToast(`Connected & discovered "${created.name}" (#${created.id})`)
       return created
     },
-    [company.demoMode, connection, showToast]
+    [company.demoMode, connection, refreshBackendState, loadDataSourceMetadata, showToast]
   )
 
   const testBackendDataSource = useCallback(
@@ -669,6 +716,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [company.demoMode, showToast]
   )
 
+  const connectZohoMcp = useCallback(
+    async (payload: ZohoMcpConnectPayload): Promise<BackendDataSource | null> => {
+      if (company.demoMode) {
+        showToast('Switch off Sandbox Mode in Settings to connect Zoho MCP')
+        return null
+      }
+      const created = await apiRef.current.connectZohoMcp(payload)
+      setActiveDataSourceId(created.id)
+      await refreshBackendState()
+      await loadDataSourceMetadata(created.id)
+      try {
+        const tools = await apiRef.current.listZohoMcpTools(created.id)
+        setMcpTools(tools)
+      } catch {
+        // Optional live tool inspection
+      }
+      showToast(`Connected Zoho MCP "${created.name}" (#${created.id})`)
+      return created
+    },
+    [company.demoMode, refreshBackendState, loadDataSourceMetadata, showToast]
+  )
+
+  const loadZohoMcpTools = useCallback(
+    async (dataSourceId?: number) => {
+      if (company.demoMode) return
+      const tools = await apiRef.current.listZohoMcpTools(dataSourceId ?? activeDataSourceId ?? undefined)
+      setMcpTools(tools)
+      showToast(`Loaded ${tools.length} MCP tools`)
+    },
+    [company.demoMode, activeDataSourceId, showToast]
+  )
+
   const loadBackendConversationMessages = useCallback(
     async (conversationId: number) => {
       const msgs = await apiRef.current.listConversationMessages(conversationId)
@@ -769,10 +848,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       setIsAskingAi(true)
       try {
+        const convMapKey = `${threadId}:${activeDataSourceId ?? 0}`
         const result = await apiRef.current.askAi({
           question,
           conversationId: threadId,
-          backendConversationId: backendThreadMapRef.current[threadId],
+          backendConversationId: backendThreadMapRef.current[convMapKey],
           dataSourceId: activeDataSourceId ?? undefined,
           db,
           schema,
@@ -784,7 +864,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         })
 
         if (result.backendConversationId) {
-          backendThreadMapRef.current[threadId] = result.backendConversationId
+          backendThreadMapRef.current[convMapKey] = result.backendConversationId
         }
 
         const assistantMsg: ChatMessage = {
@@ -936,6 +1016,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateBackendColumnSettings,
       addBackendGlossaryTerm,
       startZohoOAuth,
+      connectZohoMcp,
+      mcpTools,
+      loadZohoMcpTools,
       loadBackendConversationMessages,
       threads,
       activeThreadId,
@@ -1011,6 +1094,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateBackendColumnSettings,
       addBackendGlossaryTerm,
       startZohoOAuth,
+      connectZohoMcp,
+      mcpTools,
+      loadZohoMcpTools,
       loadBackendConversationMessages,
       threads,
       activeThreadId,

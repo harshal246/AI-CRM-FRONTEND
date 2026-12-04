@@ -150,6 +150,7 @@ export interface BusinessDefinition {
 export type ConnectionMode = 'database' | 'api'
 export type DatabaseDriver = 'PostgreSQL' | 'MySQL' | 'SQLite' | 'SQL Server' | 'Oracle'
 export type CrmApiProvider =
+  | 'Zoho MCP (Server)'
   | 'Zoho People OAuth'
   | 'Zoho CRM API'
   | 'Salesforce REST'
@@ -159,6 +160,7 @@ export type CrmApiProvider =
   | 'Freshsales CRM'
   | 'Custom REST / OAuth2'
 export type CrmIntegrationProvider =
+  | 'zoho_mcp'
   | 'zoho_people'
   | 'zoho_crm'
   | 'salesforce'
@@ -173,11 +175,22 @@ export interface CrmIntegrationItem {
   provider: CrmIntegrationProvider
   name: string
   subtitle: string
-  authType?: 'OAuth 2.0' | 'API Key' | 'SQL'
+  authType?: 'MCP' | 'OAuth 2.0' | 'API Key' | 'SQL'
   defaultEndpoint?: string
   supportsLiveOAuth?: boolean
   status: 'connected' | 'available'
   lastSyncedAt?: string
+}
+
+export interface McpToolInfo {
+  name: string
+  description: string
+  input_schema: Record<string, unknown>
+}
+
+export interface ZohoMcpConnectPayload {
+  name: string
+  mcp_url?: string
 }
 
 export interface BackendHealthResponse {
@@ -289,6 +302,7 @@ export interface BackendMessage {
 
 export interface ZohoStartAuthPayload {
   name: string
+  product?: 'zoho_people' | 'zoho_crm'
   dc: string
   client_id: string
   client_secret: string

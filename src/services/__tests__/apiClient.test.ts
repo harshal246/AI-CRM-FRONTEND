@@ -48,9 +48,10 @@ describe('BackendApiClient (Live FastAPI endpoints)', () => {
     expect(mapDriverToDialect('Oracle')).toBe('oracle')
   })
 
-  it('includes all 8 CRM and database connector cards', () => {
+  it('includes all 9 CRM, MCP and database connector cards', () => {
     const providers = INITIAL_INTEGRATIONS.map((i) => i.provider)
     expect(providers).toEqual([
+      'zoho_mcp',
       'zoho_people',
       'zoho_crm',
       'salesforce',
@@ -230,6 +231,37 @@ describe('BackendApiClient (Live FastAPI endpoints)', () => {
     expect(res.authorize_url).toContain('accounts.zoho.in')
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/connectors/zoho/start-auth',
+      expect.objectContaining({ method: 'POST' })
+    )
+  })
+
+  it('calls Zoho MCP connect, list tools, and execute endpoints', async () => {
+    const client = new BackendApiClient(LIVE_CONFIG)
+
+    const mcpConnectFetch = mockFetchJson({ id: 9, name: 'Zoho MCP', database_type: 'zoho_mcp' })
+    vi.stubGlobal('fetch', mcpConnectFetch)
+    const ds = await client.connectZohoMcp({ name: 'Zoho MCP', mcp_url: 'https://mcp.zohomcp.in/test' })
+    expect(ds.id).toBe(9)
+    expect(mcpConnectFetch).toHaveBeenCalledWith(
+      '/api/v1/connectors/zoho/mcp',
+      expect.objectContaining({ method: 'POST' })
+    )
+
+    const toolsFetch = mockFetchJson({ tools: [{ name: 'ZohoMCP_listProducts', description: 'p', input_schema: {} }] })
+    vi.stubGlobal('fetch', toolsFetch)
+    const tools = await client.listZohoMcpTools(9)
+    expect(tools).toHaveLength(1)
+    expect(toolsFetch).toHaveBeenCalledWith(
+      '/api/v1/connectors/zoho/mcp/tools?data_source_id=9',
+      expect.objectContaining({ method: 'GET' })
+    )
+
+    const execFetch = mockFetchJson({ is_error: false, content: [] })
+    vi.stubGlobal('fetch', execFetch)
+    const execRes = await client.executeZohoMcpTool({ tool_name: 'ZohoMCP_listProducts', data_source_id: 9 })
+    expect(execRes.is_error).toBe(false)
+    expect(execFetch).toHaveBeenCalledWith(
+      '/api/v1/connectors/zoho/mcp/execute',
       expect.objectContaining({ method: 'POST' })
     )
   })

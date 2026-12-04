@@ -37,7 +37,7 @@ export function Sidebar({
   open: boolean
   onClose: () => void
 }) {
-  const { company, activeNav, setActiveNav, can, logout, user, switchDemoRole, db } = useApp()
+  const { company, activeNav, setActiveNav, can, logout, user, switchDemoRole, db, backendTables } = useApp()
 
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (!item.permission) return true
@@ -74,7 +74,11 @@ export function Sidebar({
                 )}
                 <Icon size={16} />
                 <span>{item.label}</span>
-                {item.id === 'crm' && <span className="side-badge">{db.customers.length}</span>}
+                {item.id === 'crm' && (company.demoMode ? db.customers.length > 0 : backendTables.length > 0) && (
+                  <span className="side-badge">
+                    {company.demoMode ? db.customers.length : backendTables.length}
+                  </span>
+                )}
               </button>
             )
           })}

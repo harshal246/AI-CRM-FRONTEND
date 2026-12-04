@@ -19,10 +19,12 @@ import type {
   DatabaseDriver,
   EmployeeUser,
   HardwareProfile,
+  McpToolInfo,
   RevenueRule,
   RoleDefinition,
   SchemaTable,
   SecuritySettings,
+  ZohoMcpConnectPayload,
   ZohoStartAuthPayload,
 } from '../types/crm'
 import { DEMO_USERS, INITIAL_INTEGRATIONS } from '../data/seed'
@@ -104,7 +106,22 @@ export class BackendApiClient {
 
       if (!res.ok) {
         const text = await res.text()
-        throw new Error(text || `Backend returned HTTP ${res.status}`)
+        let message = text || `Backend returned HTTP ${res.status}`
+        try {
+          const parsed = JSON.parse(text)
+          if (typeof parsed?.detail === 'string') {
+            message = parsed.detail
+          } else if (Array.isArray(parsed?.detail)) {
+            message = parsed.detail
+              .map((d: { loc?: string[]; msg?: string }) =>
+                `${(d.loc ?? []).slice(1).join('.') || 'field'}: ${d.msg ?? 'invalid'}`
+              )
+              .join('; ')
+          }
+        } catch {
+          // keep raw text
+        }
+        throw new Error(message)
       }
 
       if (res.status === 204) {
@@ -392,12 +409,52 @@ export class BackendApiClient {
     })
   }
 
-  // ── Zoho People OAuth Connector (/connectors/zoho/start-auth) ──────────────
+  // ── Zoho OAuth & Zoho MCP Connectors (/connectors/zoho/*) ──────────────────
   async startZohoOAuth(payload: ZohoStartAuthPayload): Promise<{ authorize_url: string }> {
     return await this.request<{ authorize_url: string }>('/connectors/zoho/start-auth', {
       method: 'POST',
       body: JSON.stringify(payload),
     })
+  }
+
+  async connectZohoMcp(payload: ZohoMcpConnectPayload): Promise<BackendDataSource> {
+    return await this.request<BackendDataSource>(
+      '/connectors/zoho/mcp',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      60000
+    )
+  }
+
+  async listZohoMcpTools(dataSourceId?: number): Promise<McpToolInfo[]> {
+    const query = dataSourceId !== undefined ? `?data_source_id=${dataSourceId}` : ''
+    const res = await this.request<{ tools: McpToolInfo[] }>(
+      `/connectors/zoho/mcp/tools${query}`,
+      { method: 'GET' },
+      30000
+    )
+    return res.tools ?? []
+  }
+
+  async executeZohoMcpTool(payload: {
+    tool_name: string
+    arguments?: Record<string, unknown>
+    data_source_id?: number
+  }): Promise<{ is_error: boolean; content: unknown[] }> {
+    return await this.request<{ is_error: boolean; content: unknown[] }>(
+      '/connectors/zoho/mcp/execute',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          tool_name: payload.tool_name,
+          arguments: payload.arguments ?? {},
+          ...(payload.data_source_id !== undefined ? { data_source_id: payload.data_source_id } : {}),
+        }),
+      },
+      45000
+    )
   }
 
   // ── Integrations & Connection Testing (supports both Live + Sandbox) ───────
@@ -426,6 +483,19 @@ export class BackendApiClient {
     config: CrmConnectionConfig
   ): Promise<{ ok: boolean; steps: string[] }> {
     if (!this.demoMode && config.mode === 'database') {
+      if (config.dbDriver === 'SQLite') {
+        if (!config.databaseName.trim()) {
+          return { ok: false, steps: ['✗ SQLite file path (e.g. /app/db/sample_crm.db) is required.'] }
+        }
+      } else {
+        if (!config.host.trim() || !config.databaseName.trim() || !config.username.trim()) {
+          return {
+            ok: false,
+            steps: [`✗ Host, database name, and username are required for ${config.dbDriver}.`],
+          }
+        }
+      }
+
       const dialect = mapDriverToDialect(config.dbDriver)
       const parsedPort = Number(config.port)
       const res = await this.request<{ success: boolean; message: string }>(

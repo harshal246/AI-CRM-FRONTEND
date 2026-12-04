@@ -54,7 +54,22 @@ const TABLE_META: Record<CrmTableName, TableMeta> = {
 const ALL_TABLES: CrmTableName[] = ['customers', 'orders', 'leads', 'deals', 'employees', 'tasks']
 
 export function CrmExplorerView() {
-  const { db, user, roles, schema, security, can } = useApp()
+  const {
+    company,
+    db,
+    user,
+    roles,
+    schema,
+    security,
+    can,
+    backendDataSources,
+    activeDataSourceId,
+    setActiveDataSourceId,
+    backendTables,
+    backendTableDetail,
+    loadBackendTableDetail,
+    setActiveNav,
+  } = useApp()
 
   const authorizedTables = useMemo(
     () => ALL_TABLES.filter((t) => canAccessTable(user, t, roles)),
@@ -64,6 +79,143 @@ export function CrmExplorerView() {
   const [selectedTable, setSelectedTable] = useState<CrmTableName>(authorizedTables[0] ?? 'customers')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+
+  if (!company.demoMode) {
+    const filteredBackendTables = backendTables.filter((t) =>
+      t.table_name.toLowerCase().includes(search.trim().toLowerCase())
+    )
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: 13.5 }}>Live Data Source:</strong>
+            <select
+              className="select"
+              value={activeDataSourceId ?? ''}
+              onChange={(e) => setActiveDataSourceId(e.target.value ? Number(e.target.value) : null)}
+            >
+              {backendDataSources.length === 0 ? (
+                <option value="">No connected sources</option>
+              ) : (
+                backendDataSources.map((ds) => (
+                  <option key={ds.id} value={ds.id}>
+                    #{ds.id} {ds.name} ({ds.database_type})
+                  </option>
+                ))
+              )}
+            </select>
+            <input
+              className="input"
+              style={{ width: 220 }}
+              placeholder="Filter tables / tools…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setActiveNav('assistant')}>
+            Query in AI Assistant →
+          </button>
+        </div>
+
+        {backendDataSources.length === 0 ? (
+          <section className="card">
+            <div style={{ color: 'var(--muted)', fontSize: 13 }}>
+              No live data sources connected yet. Go to <strong>Connect CRM</strong> to connect Zoho MCP, Zoho People, Zoho CRM, or a Custom Database.
+            </div>
+          </section>
+        ) : (
+          <div className="grid-2">
+            <section className="card">
+              <div className="card-head">
+                <h2 className="card-title">Discovered Tables / MCP Tools ({filteredBackendTables.length})</h2>
+              </div>
+              {filteredBackendTables.length === 0 ? (
+                <div style={{ color: 'var(--muted)', fontSize: 13 }}>
+                  No discovered tables/tools yet. Run <strong>Sync Schema</strong> in Connect CRM.
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Type</th>
+                        <th>AI Enabled</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredBackendTables.map((t) => (
+                        <tr key={t.id}>
+                          <td className="mono">{t.table_name}</td>
+                          <td style={{ color: 'var(--muted)' }}>{t.table_type}</td>
+                          <td>
+                            <span className={`chip ${t.is_enabled ? 'ok' : ''}`}>
+                              {t.is_enabled ? 'Enabled' : 'Disabled'}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => void loadBackendTableDetail(t.id)}
+                            >
+                              Inspect
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="card">
+              <div className="card-head">
+                <h2 className="card-title">
+                  {backendTableDetail ? backendTableDetail.table_name : 'Select a Table or MCP Tool'}
+                </h2>
+                {backendTableDetail && (
+                  <span className="chip">{backendTableDetail.columns.length} fields</span>
+                )}
+              </div>
+              {!backendTableDetail ? (
+                <div style={{ color: 'var(--muted)', fontSize: 13 }}>
+                  Click <strong>Inspect</strong> on any table or MCP tool to view its live fields and permissions.
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Field / Param</th>
+                        <th>Type</th>
+                        <th>Queryable</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {backendTableDetail.columns.map((c) => (
+                        <tr key={c.id}>
+                          <td className="mono">{c.column_name}</td>
+                          <td className="mono" style={{ color: 'var(--muted)' }}>{c.data_type}</td>
+                          <td>
+                            <span className={`chip ${c.is_queryable ? 'ok' : ''}`}>
+                              {c.is_queryable ? 'Yes' : 'No'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </div>
+    )
+  }
 
   const activeTable = authorizedTables.includes(selectedTable)
     ? selectedTable

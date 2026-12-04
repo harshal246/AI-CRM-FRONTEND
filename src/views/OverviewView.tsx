@@ -15,9 +15,162 @@ const STAGES: Array<{ key: Deal['stage']; label: string }> = [
 ]
 
 export function OverviewView() {
-  const { db, user, roles, security, revenueRule, setActiveNav } = useApp()
+  const {
+    company,
+    db,
+    user,
+    roles,
+    security,
+    revenueRule,
+    setActiveNav,
+    backendHealth,
+    backendDataSources,
+    activeDataSourceId,
+    setActiveDataSourceId,
+    backendTables,
+    backendConversations,
+    loadBackendConversationMessages,
+  } = useApp()
   const [selectedDealId, setSelectedDealId] = useState<number>(db.deals[0]?.id ?? 1)
   const [sortAsc, setSortAsc] = useState<boolean>(false)
+
+  if (!company.demoMode) {
+    const activeDs = backendDataSources.find((d) => d.id === activeDataSourceId) ?? backendDataSources[0]
+    const enabledTables = backendTables.filter((t) => t.is_enabled).length
+    return (
+      <div>
+        <section className="hero-band">
+          <div className="hero-metrics-grid">
+            <div className="hero-stat-card">
+              <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>Connected Sources</div>
+              <div className="hero-stat-num">{backendDataSources.length}</div>
+              <div className="hero-stat-sub">
+                <span>{activeDs ? `Active: ${activeDs.name}` : 'None selected'}</span>
+              </div>
+            </div>
+
+            <div className="hero-stat-card">
+              <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>Enabled Tables / Tools</div>
+              <div className="hero-stat-num">
+                {enabledTables} <span style={{ fontSize: 14, color: 'var(--muted)' }}>/ {backendTables.length}</span>
+              </div>
+              <div className="hero-stat-sub">
+                <span>Discovered on active source</span>
+              </div>
+            </div>
+
+            <div className="hero-stat-card">
+              <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>Saved Conversations</div>
+              <div className="hero-stat-num">{backendConversations.length}</div>
+              <div className="hero-stat-sub">
+                <span>Persisted in PostgreSQL</span>
+              </div>
+            </div>
+
+            <div className="hero-stat-card">
+              <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>Backend &amp; LLM</div>
+              <div className="hero-stat-num" style={{ fontSize: 20 }}>
+                {backendHealth?.status === 'ok' ? 'Online' : 'Checking…'}
+              </div>
+              <div className="hero-stat-sub">
+                <span>{backendHealth?.ollama?.configured_model || company.ollamaModel}</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div className="page-inner">
+          <div className="grid-2">
+            <section className="card">
+              <div className="card-head">
+                <h2 className="card-title">Connected Data Sources</h2>
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => setActiveNav('connect')}>
+                  Manage Connectors
+                </button>
+              </div>
+              {backendDataSources.length === 0 ? (
+                <div style={{ color: 'var(--muted)', fontSize: 13 }}>
+                  No data sources connected yet. Go to <strong>Connect CRM</strong> to connect Zoho MCP, Zoho People, Zoho CRM, or a Custom SQL Database.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {backendDataSources.map((ds) => {
+                    const isActive = ds.id === activeDataSourceId
+                    return (
+                      <div
+                        key={ds.id}
+                        className="setting-row"
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          border: `1px solid ${isActive ? 'var(--accent)' : 'var(--line)'}`,
+                        }}
+                      >
+                        <div>
+                          <strong>{ds.name}</strong>{' '}
+                          <span className="chip">{ds.database_type}</span>
+                          <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                            #{ds.id} · {ds.connection_status}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${isActive ? 'btn-primary' : ''}`}
+                          onClick={() => {
+                            setActiveDataSourceId(ds.id)
+                            setActiveNav('assistant')
+                          }}
+                        >
+                          {isActive ? 'Chat →' : 'Use'}
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section className="card">
+              <div className="card-head">
+                <h2 className="card-title">Recent AI Conversations</h2>
+                <button type="button" className="btn btn-sm" onClick={() => setActiveNav('assistant')}>
+                  New Chat →
+                </button>
+              </div>
+              {backendConversations.length === 0 ? (
+                <div style={{ color: 'var(--muted)', fontSize: 13 }}>
+                  No conversations yet. Ask your first question in <strong>AI Assistant</strong>.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {backendConversations.slice(0, 8).map((conv) => (
+                    <div key={conv.id} className="setting-row">
+                      <div style={{ minWidth: 0 }}>
+                        <strong style={{ fontSize: 13 }}>{conv.title || `Conversation #${conv.id}`}</strong>
+                        <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                          Source #{conv.data_source_id}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={async () => {
+                          await loadBackendConversationMessages(conv.id)
+                          setActiveNav('assistant')
+                        }}
+                      >
+                        Open
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   const canOrders = canAccessTable(user, 'orders', roles)
   const canEmployees = canAccessTable(user, 'employees', roles)

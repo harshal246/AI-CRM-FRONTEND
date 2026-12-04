@@ -40,7 +40,9 @@ pre {
   border: 1px solid var(--line);
   padding: 10px 12px;
   border-radius: 10px;
-  overflow-x: auto;
+  overflow: auto;
+  max-width: 100%;
+  max-height: 260px;
   margin: 8px 0;
   white-space: pre-wrap;
   word-break: break-word;
@@ -435,6 +437,8 @@ pre {
   padding: 18px;
   box-shadow: var(--shadow-sm);
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .card:hover {
@@ -695,7 +699,10 @@ pre {
 
 /* Tables */
 .table-wrap {
-  overflow-x: auto;
+  max-width: 100%;
+  max-height: 380px;
+  overflow: auto;
+  border-radius: 8px;
 }
 
 table.data-table {
@@ -712,7 +719,17 @@ table.data-table {
   white-space: nowrap;
 }
 
+.data-table td {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .data-table th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 2;
   color: var(--muted);
   font-weight: 600;
   font-size: 12px;
@@ -843,22 +860,29 @@ table.data-table {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .chat-messages {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding-right: 4px;
+  min-width: 0;
 }
 
 .msg-bubble {
   max-width: 92%;
+  min-width: 0;
   padding: 11px 14px;
   border-radius: 14px;
   font-size: 13.5px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .msg-bubble.user {
@@ -873,6 +897,7 @@ table.data-table {
   background: var(--bot-bubble);
   border-bottom-left-radius: 4px;
   width: 100%;
+  max-width: 100%;
 }
 
 .prompt-chips {

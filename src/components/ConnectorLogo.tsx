@@ -10,6 +10,11 @@ const PROVIDER_STYLE: Record<
   CrmIntegrationProvider,
   { bg: string; border: string; glow: string }
 > = {
+  zoho_mcp: {
+    bg: 'linear-gradient(135deg, rgba(139,92,246,0.18), rgba(228,37,39,0.12))',
+    border: 'rgba(139, 92, 246, 0.3)',
+    glow: '0 6px 16px rgba(139, 92, 246, 0.2)',
+  },
   zoho_people: {
     bg: 'linear-gradient(135deg, rgba(228,37,39,0.14), rgba(249,178,29,0.12))',
     border: 'rgba(228, 37, 39, 0.25)',
@@ -73,6 +78,16 @@ export function ConnectorLogo({ provider, size = 48 }: ConnectorLogoProps) {
         flexShrink: 0,
       }}
     >
+      {provider === 'zoho_mcp' && (
+        <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none">
+          <rect x="2.5" y="3.5" width="8" height="6" rx="1.6" fill="#E42527" />
+          <rect x="13.5" y="3.5" width="8" height="6" rx="1.6" fill="#089949" />
+          <rect x="2.5" y="14.5" width="8" height="6" rx="1.6" fill="#226DB4" />
+          <rect x="13.5" y="14.5" width="8" height="6" rx="1.6" fill="#8B5CF6" />
+          <path d="M10.5 6.5h3M10.5 17.5h3M6.5 9.5v5M17.5 9.5v5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
+        </svg>
+      )}
+
       {provider === 'zoho_people' && (
         <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none">
           <rect x="2" y="4" width="9" height="7" rx="1.8" fill="#E42527" />

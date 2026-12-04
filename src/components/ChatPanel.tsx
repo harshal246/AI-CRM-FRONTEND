@@ -4,13 +4,19 @@ import { Send, Sparkles } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { QueryResultView } from './QueryResultView'
 
-const SUGGESTED_PROMPTS = [
+const LIVE_SUGGESTED_PROMPTS = [
+  'Show all accounts from Zoho CRM',
+  'List all the employees',
+  'Show deals by stage',
+  'Count records by status',
+  'Delete all customers',
+]
+
+const SANDBOX_SUGGESTED_PROMPTS = [
   'Total revenue this month',
   'Top 5 customers by purchase value',
   'Customers from Ahmedabad',
   'Compare this month revenue with last month',
-  'Revenue by sales employee in previous quarter vs quarter before',
-  'Which sales employees achieved their monthly targets?',
   'Deals needing attention',
   'Delete all customers',
 ]
@@ -22,7 +28,10 @@ export function ChatPanel() {
     isAskingAi,
     sendQuestion,
     company,
-    connection,
+    backendHealth,
+    backendDataSources,
+    activeDataSourceId,
+    setActiveDataSourceId,
   } = useApp()
 
   const [input, setInput] = useState('')
@@ -49,9 +58,27 @@ export function ChatPanel() {
           <Sparkles size={15} color="var(--accent)" />
           {activeThread.title}
         </div>
-        <span className="chip">
-          {company.ollamaModel} · {connection.mode === 'database' ? 'SQL' : 'API'}
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {!company.demoMode && backendDataSources.length > 0 && (
+            <select
+              className="select"
+              style={{ fontSize: 12, padding: '4px 8px' }}
+              value={activeDataSourceId ?? ''}
+              onChange={(e) => setActiveDataSourceId(e.target.value ? Number(e.target.value) : null)}
+              aria-label="Active Backend Data Source"
+            >
+              {backendDataSources.map((ds) => (
+                <option key={ds.id} value={ds.id}>
+                  #{ds.id} {ds.name} ({ds.database_type})
+                </option>
+              ))}
+            </select>
+          )}
+          <span className="chip">
+            {backendHealth?.ollama?.configured_model || company.ollamaModel} ·{' '}
+            {company.demoMode ? 'Sandbox' : 'Live'}
+          </span>
+        </div>
       </div>
 
       <div className="chat-messages" aria-live="polite">
@@ -88,7 +115,7 @@ export function ChatPanel() {
       </div>
 
       <div className="prompt-chips">
-        {SUGGESTED_PROMPTS.map((prompt) => (
+        {(company.demoMode ? SANDBOX_SUGGESTED_PROMPTS : LIVE_SUGGESTED_PROMPTS).map((prompt) => (
           <button
             key={prompt}
             type="button"

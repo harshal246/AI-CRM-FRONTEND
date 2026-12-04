@@ -50,7 +50,7 @@ describe('RBAC permissions and PII masking', () => {
 
 describe('BackendApiClient sandbox workflow', () => {
   it('authenticates demo company users and tests DB/API connectors', async () => {
-    const client = new BackendApiClient(getCompanyConfigFromEnv())
+    const client = new BackendApiClient({ ...getCompanyConfigFromEnv(), demoMode: true })
     const auth = await client.login('rohan.nair@acme-corp.internal', 'pass')
     expect(auth.source).toBe('sandbox')
     expect(auth.user.role).toBe('sales_rep')

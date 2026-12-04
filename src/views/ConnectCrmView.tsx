@@ -9,6 +9,7 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Unplug,
 } from 'lucide-react'
@@ -26,6 +27,7 @@ export function ConnectCrmView() {
     testCrmConnection,
     discoverCrmSchema,
     company,
+    updateCompanyConfig,
     setActiveNav,
     backendHealth,
     backendDataSources,
@@ -37,6 +39,9 @@ export function ConnectCrmView() {
     deleteBackendDataSource,
     enableAllBackendTables,
     startZohoOAuth,
+    connectZohoMcp,
+    mcpTools,
+    loadZohoMcpTools,
   } = useApp()
 
   const [logs, setLogs] = useState<string[]>([
@@ -44,7 +49,10 @@ export function ConnectCrmView() {
   ])
   const [busy, setBusy] = useState(false)
   const [sourceName, setSourceName] = useState('')
+  const [mcpName, setMcpName] = useState('Zoho MCP Server')
+  const [mcpUrl, setMcpUrl] = useState('')
   const [zohoName, setZohoName] = useState('Zoho People')
+  const [zohoProduct, setZohoProduct] = useState<'zoho_people' | 'zoho_crm'>('zoho_people')
   const [zohoDc, setZohoDc] = useState('in')
   const [zohoClientId, setZohoClientId] = useState('')
   const [zohoClientSecret, setZohoClientSecret] = useState('')
@@ -70,7 +78,7 @@ export function ConnectCrmView() {
         updateConnection({ mode: 'database' })
         setLogs([`Selected Custom Database (${connection.dbDriver})`])
         scrollToCredentials()
-      } else if (item.status === 'connected') {
+      } else if (item.status === 'connected' && company.demoMode) {
         await disconnectProvider(item.id)
       } else {
         await connectProvider(item.provider)
@@ -101,12 +109,33 @@ export function ConnectCrmView() {
       if (saved) {
         setLogs((prev) => [
           ...prev,
-          `✓ Saved data source "${saved.name}" (ID #${saved.id}, dialect: ${saved.database_type})`,
+          `✓ Saved & discovered "${saved.name}" (ID #${saved.id}, dialect: ${saved.database_type})`,
         ])
         setSourceName('')
       }
     } catch (err) {
       setLogs((prev) => [...prev, `✗ ${err instanceof Error ? err.message : 'Save failed'}`])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleConnectZohoMcp = async () => {
+    setBusy(true)
+    setLogs([`Connecting Zoho MCP "${mcpName}" & discovering tools…`])
+    try {
+      const saved = await connectZohoMcp({
+        name: mcpName.trim() || 'Zoho MCP Server',
+        ...(mcpUrl.trim() ? { mcp_url: mcpUrl.trim() } : {}),
+      })
+      if (saved) {
+        setLogs((prev) => [
+          ...prev,
+          `✓ Connected Zoho MCP "${saved.name}" (ID #${saved.id}) — tools discovered & enabled`,
+        ])
+      }
+    } catch (err) {
+      setLogs((prev) => [...prev, `✗ ${err instanceof Error ? err.message : 'MCP connect failed'}`])
     } finally {
       setBusy(false)
     }
@@ -126,10 +155,11 @@ export function ConnectCrmView() {
 
   const handleZohoStartAuth = async () => {
     setBusy(true)
-    setLogs([`Starting Zoho People OAuth (${zohoDc})…`])
+    setLogs([`Starting ${zohoProduct} OAuth (${zohoDc})…`])
     try {
       await startZohoOAuth({
         name: zohoName,
+        product: zohoProduct,
         dc: zohoDc,
         client_id: zohoClientId,
         client_secret: zohoClientSecret,
@@ -142,12 +172,56 @@ export function ConnectCrmView() {
     }
   }
 
-  const isZohoPeople = connection.mode === 'api' && connection.apiProvider === 'Zoho People OAuth'
+  const fillSampleSqlite = () => {
+    updateConnection({
+      mode: 'database',
+      dbDriver: 'SQLite',
+      databaseName: '/app/db/sample_crm.db',
+      host: '',
+      port: '',
+      username: '',
+      passwordMasked: '',
+      schemaName: '',
+    })
+    setSourceName('Sample CRM SQLite')
+    setLogs(['Loaded Sample CRM SQLite preset (/app/db/sample_crm.db)'])
+  }
+
+  const isZohoMcp = connection.mode === 'api' && connection.apiProvider === 'Zoho MCP (Server)'
+  const isZohoOAuth =
+    connection.mode === 'api' &&
+    (connection.apiProvider === 'Zoho People OAuth' || connection.apiProvider === 'Zoho CRM API')
   const isSqlite = connection.mode === 'database' && connection.dbDriver === 'SQLite'
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* All CRM & Database Connector Cards */}
+      {company.demoMode && (
+        <div
+          className="card"
+          style={{
+            display: 'flex',
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 12,
+            borderColor: 'var(--accent)',
+            padding: '12px 16px',
+          }}
+        >
+          <div style={{ fontSize: 13 }}>
+            <strong>Sandbox Mode is active.</strong> Switch to Live Mode to connect your live CRM, MCP, and SQL data sources.
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => updateCompanyConfig({ demoMode: false })}
+          >
+            Enable Live Mode
+          </button>
+        </div>
+      )}
+
+      {/* All CRM, MCP & Database Connector Cards */}
       <div className="grid-4">
         {integrations.map((item) => {
           const isDb = item.provider === 'database'
@@ -156,7 +230,8 @@ export function ConnectCrmView() {
             (isDb && connection.mode === 'database') ||
             (!isDb &&
               connection.mode === 'api' &&
-              connection.apiProvider.toLowerCase().includes(item.name.split(' ')[0].toLowerCase()))
+              connection.apiProvider.toLowerCase().includes(item.name.toLowerCase().split(' ')[0]) &&
+              (item.provider !== 'zoho_mcp' || isZohoMcp))
 
           return (
             <motion.div
@@ -196,11 +271,11 @@ export function ConnectCrmView() {
 
               <button
                 type="button"
-                className={`btn btn-sm ${connected && !isDb ? '' : 'btn-primary'}`}
+                className={`btn btn-sm ${connected && !isDb && company.demoMode ? '' : 'btn-primary'}`}
                 disabled={busy}
                 onClick={() => handleCardAction(item)}
               >
-                {connected && !isDb ? (
+                {connected && !isDb && company.demoMode ? (
                   <>
                     <Unplug size={12} />
                     Disconnect
@@ -209,6 +284,11 @@ export function ConnectCrmView() {
                   <>
                     <Database size={12} />
                     Configure SQL
+                  </>
+                ) : item.provider === 'zoho_mcp' ? (
+                  <>
+                    <Sparkles size={12} />
+                    Configure MCP
                   </>
                 ) : (
                   <>
@@ -230,12 +310,20 @@ export function ConnectCrmView() {
           onClick={() => updateConnection({ mode: 'database' })}
         >
           <Database size={12} style={{ marginRight: 5, verticalAlign: '-1px' }} />
-          Database (SQL)
+          Custom Database (SQL)
         </button>
         <button
           type="button"
-          className={`pill-btn ${connection.mode === 'api' ? 'active' : ''}`}
-          onClick={() => updateConnection({ mode: 'api' })}
+          className={`pill-btn ${isZohoMcp ? 'active' : ''}`}
+          onClick={() => updateConnection({ mode: 'api', apiProvider: 'Zoho MCP (Server)' })}
+        >
+          <Sparkles size={12} style={{ marginRight: 5, verticalAlign: '-1px' }} />
+          Zoho MCP
+        </button>
+        <button
+          type="button"
+          className={`pill-btn ${connection.mode === 'api' && !isZohoMcp ? 'active' : ''}`}
+          onClick={() => updateConnection({ mode: 'api', apiProvider: 'Salesforce REST' })}
         >
           <Globe size={12} style={{ marginRight: 5, verticalAlign: '-1px' }} />
           CRM API / OAuth
@@ -251,25 +339,53 @@ export function ConnectCrmView() {
           <div className="card-head">
             <h2 className="card-title">
               {connection.mode === 'database'
-                ? 'Database Connection'
-                : isZohoPeople
-                  ? 'Zoho People OAuth 2.0'
-                  : 'CRM API Connection'}
+                ? 'Custom Database Connection'
+                : isZohoMcp
+                  ? 'Zoho MCP Server Connection'
+                  : isZohoOAuth
+                    ? `${zohoProduct === 'zoho_crm' ? 'Zoho CRM' : 'Zoho People'} OAuth 2.0`
+                    : 'CRM API Connection'}
             </h2>
-            <span className={`chip ${connection.connected ? 'ok' : 'err'}`}>
-              {connection.connected ? 'Connected' : 'Disconnected'}
+            <span className={`chip ${connection.connected || activeDataSourceId !== null ? 'ok' : 'err'}`}>
+              {connection.connected || activeDataSourceId !== null ? 'Connected' : 'Disconnected'}
             </span>
           </div>
 
           {connection.mode === 'database' ? (
             <div className="form-grid">
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-sm" onClick={fillSampleSqlite}>
+                  Preset: Sample CRM SQLite (/app/db/sample_crm.db)
+                </button>
+              </div>
               <div className="grid-2">
                 <label className="field-label">
                   Engine / Dialect
                   <select
                     className="input"
                     value={connection.dbDriver}
-                    onChange={(e) => updateConnection({ dbDriver: e.target.value as DatabaseDriver })}
+                    onChange={(e) => {
+                      const nextDriver = e.target.value as DatabaseDriver
+                      const defaultPorts: Record<DatabaseDriver, string> = {
+                        PostgreSQL: '5432',
+                        MySQL: '3306',
+                        SQLite: '',
+                        'SQL Server': '1433',
+                        Oracle: '1521',
+                      }
+                      const defaultSchemas: Record<DatabaseDriver, string> = {
+                        PostgreSQL: 'public',
+                        MySQL: '',
+                        SQLite: 'main',
+                        'SQL Server': 'dbo',
+                        Oracle: '',
+                      }
+                      updateConnection({
+                        dbDriver: nextDriver,
+                        port: defaultPorts[nextDriver],
+                        schemaName: defaultSchemas[nextDriver],
+                      })
+                    }}
                   >
                     <option value="PostgreSQL">PostgreSQL</option>
                     <option value="MySQL">MySQL</option>
@@ -291,7 +407,7 @@ export function ConnectCrmView() {
 
               {isSqlite ? (
                 <label className="field-label">
-                  SQLite File Path (inside container: /app/db/sample_crm.db)
+                  SQLite File Path
                   <input
                     className="input"
                     placeholder="/app/db/sample_crm.db"
@@ -306,6 +422,7 @@ export function ConnectCrmView() {
                       Host
                       <input
                         className="input"
+                        placeholder="e.g. localhost or db.company.com"
                         value={connection.host}
                         onChange={(e) => updateConnection({ host: e.target.value })}
                       />
@@ -314,6 +431,7 @@ export function ConnectCrmView() {
                       Port
                       <input
                         className="input"
+                        placeholder="5432"
                         value={connection.port}
                         onChange={(e) => updateConnection({ port: e.target.value })}
                       />
@@ -321,17 +439,19 @@ export function ConnectCrmView() {
                   </div>
                   <div className="grid-2">
                     <label className="field-label">
-                      Database
+                      Database Name
                       <input
                         className="input"
+                        placeholder="e.g. company_crm"
                         value={connection.databaseName}
                         onChange={(e) => updateConnection({ databaseName: e.target.value })}
                       />
                     </label>
                     <label className="field-label">
-                      Schema
+                      Schema (optional — defaults to public / dbo)
                       <input
                         className="input"
+                        placeholder="Leave blank for default"
                         value={connection.schemaName}
                         onChange={(e) => updateConnection({ schemaName: e.target.value })}
                       />
@@ -339,9 +459,10 @@ export function ConnectCrmView() {
                   </div>
                   <div className="grid-2">
                     <label className="field-label">
-                      Read-Only User
+                      Database Username (Read-Only Recommended)
                       <input
                         className="input"
+                        placeholder="e.g. crm_readonly"
                         value={connection.username}
                         onChange={(e) => updateConnection({ username: e.target.value })}
                       />
@@ -351,6 +472,7 @@ export function ConnectCrmView() {
                       <input
                         className="input"
                         type="password"
+                        placeholder="Enter database password"
                         value={connection.passwordMasked}
                         onChange={(e) => updateConnection({ passwordMasked: e.target.value })}
                       />
@@ -359,16 +481,50 @@ export function ConnectCrmView() {
                 </>
               )}
             </div>
-          ) : isZohoPeople ? (
+          ) : isZohoMcp ? (
+            <div className="form-grid">
+              <label className="field-label">
+                MCP Connection Name
+                <input
+                  className="input"
+                  value={mcpName}
+                  onChange={(e) => setMcpName(e.target.value)}
+                  placeholder="Zoho MCP Server"
+                />
+              </label>
+              <label className="field-label">
+                Zoho MCP Server URL (optional if ZOHO_MCP_URL is set in backend .env)
+                <input
+                  className="input"
+                  value={mcpUrl}
+                  onChange={(e) => setMcpUrl(e.target.value)}
+                  placeholder="https://server-supernova-....zohomcp.in/mcp/.../message"
+                />
+              </label>
+              {mcpTools.length > 0 && (
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  Live MCP Tools ({mcpTools.length}):{' '}
+                  <span className="mono">{mcpTools.map((t) => t.name).join(', ')}</span>
+                </div>
+              )}
+            </div>
+          ) : isZohoOAuth ? (
             <div className="form-grid">
               <div className="grid-2">
                 <label className="field-label">
-                  Connection Name
-                  <input
+                  Zoho Product
+                  <select
                     className="input"
-                    value={zohoName}
-                    onChange={(e) => setZohoName(e.target.value)}
-                  />
+                    value={zohoProduct}
+                    onChange={(e) => {
+                      const val = e.target.value as 'zoho_people' | 'zoho_crm'
+                      setZohoProduct(val)
+                      setZohoName(val === 'zoho_crm' ? 'Zoho CRM' : 'Zoho People')
+                    }}
+                  >
+                    <option value="zoho_people">Zoho People (Direct OAuth)</option>
+                    <option value="zoho_crm">Zoho CRM (Direct COQL OAuth)</option>
+                  </select>
                 </label>
                 <label className="field-label">
                   Zoho Region (DC)
@@ -382,6 +538,14 @@ export function ConnectCrmView() {
                   </select>
                 </label>
               </div>
+              <label className="field-label">
+                Connection Name
+                <input
+                  className="input"
+                  value={zohoName}
+                  onChange={(e) => setZohoName(e.target.value)}
+                />
+              </label>
               <div className="grid-2">
                 <label className="field-label">
                   Zoho Client ID
@@ -421,8 +585,7 @@ export function ConnectCrmView() {
                   value={connection.apiProvider}
                   onChange={(e) => updateConnection({ apiProvider: e.target.value as CrmApiProvider })}
                 >
-                  <option value="Zoho People OAuth">Zoho People OAuth</option>
-                  <option value="Zoho CRM API">Zoho CRM API</option>
+                  <option value="Zoho MCP (Server)">Zoho MCP (Server)</option>
                   <option value="Salesforce REST">Salesforce REST</option>
                   <option value="HubSpot CRM v3">HubSpot CRM v3</option>
                   <option value="Pipedrive REST">Pipedrive REST</option>
@@ -466,7 +629,30 @@ export function ConnectCrmView() {
           )}
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-            {isZohoPeople ? (
+            {isZohoMcp ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleConnectZohoMcp}
+                  disabled={busy}
+                >
+                  <Sparkles size={14} />
+                  Connect Zoho MCP
+                </button>
+                {!company.demoMode && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void loadZohoMcpTools()}
+                    disabled={busy}
+                  >
+                    <RefreshCw size={14} />
+                    List Live MCP Tools
+                  </button>
+                )}
+              </>
+            ) : isZohoOAuth ? (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -485,7 +671,7 @@ export function ConnectCrmView() {
                 {connection.mode === 'database' && !company.demoMode && (
                   <button type="button" className="btn" onClick={handleSaveDataSource} disabled={busy}>
                     <Plus size={14} />
-                    Save Data Source
+                    Connect &amp; Discover SQL
                   </button>
                 )}
               </>
@@ -513,7 +699,7 @@ export function ConnectCrmView() {
               </button>
             )}
 
-            {connection.schemaDiscovered && (
+            {(connection.schemaDiscovered || activeDataSourceId !== null) && (
               <button type="button" className="btn" onClick={() => setActiveNav('schema')}>
                 Schema →
               </button>
@@ -540,13 +726,13 @@ export function ConnectCrmView() {
               <code className="chip">{company.apiBaseUrl}</code>
             </div>
             <div className="setting-row">
-              <span>Internal DB (Docker)</span>
+              <span>System Database</span>
               <span className={`chip ${backendHealth?.internal_db === 'connected' ? 'ok' : 'err'}`}>
                 {backendHealth ? `PostgreSQL (${backendHealth.internal_db})` : company.demoMode ? 'Sandbox' : 'Checking…'}
               </span>
             </div>
             <div className="setting-row">
-              <span>Local LLM (Ollama)</span>
+              <span>LLM Provider</span>
               <span className={`chip ${backendHealth?.ollama?.reachable ? 'accent' : ''}`}>
                 {backendHealth?.ollama?.configured_model || company.ollamaModel}
               </span>
@@ -564,7 +750,7 @@ export function ConnectCrmView() {
               </div>
               {backendDataSources.length === 0 ? (
                 <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                  No saved data sources yet. Test and click &ldquo;Save Data Source&rdquo; on the left.
+                  No saved data sources yet. Connect Zoho MCP, Zoho OAuth, or Custom Database on the left.
                 </div>
               ) : (
                 backendDataSources.map((ds) => {
