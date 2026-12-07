@@ -61,6 +61,7 @@ interface AppContextValue {
   user: EmployeeUser | null
   authSource: 'fastapi' | 'sandbox'
   login: (email: string, password: string) => Promise<void>
+  signup: (fullName: string, email: string, password: string) => Promise<void>
   loginAsDemoRole: (roleId: RoleId) => Promise<void>
   switchDemoRole: (roleId: RoleId) => Promise<void>
   logout: () => void
@@ -168,11 +169,37 @@ function getInitialTheme(): ThemeMode {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
+function createInitialApiClient(company: CompanyConfig): BackendApiClient {
+  const client = new BackendApiClient(company)
+  const savedToken = localStorage.getItem(AUTH_TOKEN_KEY)
+  if (savedToken) {
+    client.setToken(savedToken)
+  }
+  return client
+}
+const AUTH_TOKEN_KEY = 'crm_ai_auth_token'
+const AUTH_USER_KEY = 'crm_ai_auth_user'
+
+function getInitialUser(demoMode: boolean): EmployeeUser | null {
+  try {
+    const rawUser = localStorage.getItem(AUTH_USER_KEY)
+    const rawToken = localStorage.getItem(AUTH_TOKEN_KEY)
+    if (rawUser && rawToken) {
+      return JSON.parse(rawUser) as EmployeeUser
+    }
+  } catch {
+    // ignore corrupted storage
+  }
+  return demoMode ? DEMO_USERS[0] : null
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme)
   const [company, setCompany] = useState<CompanyConfig>(getCompanyConfigFromEnv)
-  const [user, setUser] = useState<EmployeeUser | null>(DEMO_USERS[0])
-  const [authSource, setAuthSource] = useState<'fastapi' | 'sandbox'>('sandbox')
+  const [user, setUser] = useState<EmployeeUser | null>(() => getInitialUser(company.demoMode))
+  const [authSource, setAuthSource] = useState<'fastapi' | 'sandbox'>(() =>
+    company.demoMode ? 'sandbox' : 'fastapi'
+  )
   const [activeNav, setActiveNav] = useState<NavSection>('overview')
 
   const [db] = useState<CrmDatabase>(createSeedDatabase)
@@ -221,7 +248,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [mcpTools, setMcpTools] = useState<McpToolInfo[]>([])
   const backendThreadMapRef = useRef<Record<string, number>>({})
 
-  const apiRef = useRef<BackendApiClient>(new BackendApiClient(company))
+  const apiRef = useRef<BackendApiClient>(createInitialApiClient(company))
   const toastTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -254,10 +281,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const res = await apiRef.current.login(email, password)
+    localStorage.setItem(AUTH_TOKEN_KEY, res.token)
+    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(res.user))
     setUser(res.user)
     setAuthSource(res.source)
-    setActiveNav('models')
+    setActiveNav('overview')
     showToast(`Signed in as ${res.user.name}`)
+  }, [showToast])
+
+  const signup = useCallback(async (fullName: string, email: string, password: string) => {
+    const res = await apiRef.current.signup(fullName, email, password)
+    localStorage.setItem(AUTH_TOKEN_KEY, res.token)
+    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(res.user))
+    setUser(res.user)
+    setAuthSource(res.source)
+    setActiveNav('connect')
+    showToast(`Welcome, ${res.user.name}`)
   }, [showToast])
 
   const loginAsDemoRole = useCallback(async (roleId: RoleId) => {
@@ -310,8 +349,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
+    localStorage.removeItem(AUTH_TOKEN_KEY)
+    localStorage.removeItem(AUTH_USER_KEY)
     apiRef.current.setToken(null)
+    backendThreadMapRef.current = {}
     setUser(null)
+    setBackendDataSources([])
+    setActiveDataSourceId(null)
+    setBackendTables([])
+    setBackendTableDetail(null)
+    setBackendConversations([])
+    setThreads(createInitialChatThreads())
+    setActiveThreadId('thread-welcome')
+    setIntegrations(INITIAL_INTEGRATIONS)
     setHardwarePermission('prompt')
     setHardwareProfile(EMPTY_MANUAL_HARDWARE)
     setActiveNav('overview')
@@ -414,6 +464,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       })
       return
     }
+    if (!user) {
+      try {
+        const health = await apiRef.current.checkHealth()
+        setBackendHealth(health)
+      } catch {
+        // ignore pre-login health check failure
+      }
+      return
+    }
     try {
       const [health, sources, convs] = await Promise.all([
         apiRef.current.checkHealth(),
@@ -450,6 +509,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             )
           })
           return [...drafts, ...savedThreads]
+        })
+      } else {
+        setThreads((prev) => {
+          const drafts = prev.filter((t) => !t.id.startsWith('backend-conv-'))
+          return drafts.length > 0 ? drafts : createInitialChatThreads()
         })
       }
 
@@ -543,7 +607,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to reach FastAPI backend')
     }
-  }, [company.demoMode, company.ollamaModel, activeDataSourceId, showToast])
+  }, [company.demoMode, company.ollamaModel, activeDataSourceId, user?.id, showToast])
 
   useEffect(() => {
     void refreshBackendState()
@@ -1098,6 +1162,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       user,
       authSource,
       login,
+      signup,
       loginAsDemoRole,
       switchDemoRole,
       logout,
@@ -1179,6 +1244,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       user,
       authSource,
       login,
+      signup,
       loginAsDemoRole,
       switchDemoRole,
       logout,

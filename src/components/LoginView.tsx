@@ -27,7 +27,7 @@ function getPasswordStrength(v: string): number {
 }
 
 export function LoginView() {
-  const { login, theme, toggleTheme } = useApp()
+  const { login, signup, theme, toggleTheme } = useApp()
 
   const [mode, setMode] = useState<AuthMode>(() =>
     window.location.hash === '#signup' ? 'signup' : 'login'
@@ -486,7 +486,7 @@ export function LoginView() {
 
     setSignupStatus('loading')
     try {
-      await login(signupEmail.trim(), signupPass)
+      await signup(signupName.trim(), signupEmail.trim(), signupPass)
       setSignupStatus('done')
     } catch (err) {
       setSignupStatus('idle')

@@ -154,20 +154,103 @@ export class BackendApiClient {
     return await this.request<BackendHealthResponse>('/health', { method: 'GET' })
   }
 
-  // ── Auth (local session / sandbox) ─────────────────────────────────────────
-  async login(email: string, password: string): Promise<AuthResponse> {
+  // ── Auth (/auth/signup, /auth/login, /auth/me) ─────────────────────────────
+  private mapBackendUser(u: {
+    id: number
+    full_name: string
+    email: string
+    role: string
+  }): EmployeeUser {
+    const roleId =
+      u.role === 'admin' || u.role === 'manager' || u.role === 'sales_rep' || u.role === 'analyst'
+        ? u.role
+        : 'admin'
+    return {
+      id: `user-${u.id}`,
+      name: u.full_name,
+      email: u.email,
+      role: roleId,
+      department: 'Workspace',
+      title: roleId === 'admin' ? 'Workspace Admin' : roleId,
+      lastLoginAt: 'Active session',
+    }
+  }
+
+  async signup(fullName: string, email: string, password: string): Promise<AuthResponse> {
+    if (!fullName.trim() || !email.trim() || password.length < 8) {
+      throw new Error('Full name, valid email, and 8+ character password are required.')
+    }
+    if (!this.demoMode) {
+      const res = await this.request<{
+        access_token: string
+        user: { id: number; full_name: string; email: string; role: string }
+      }>('/auth/signup', {
+        method: 'POST',
+        body: JSON.stringify({
+          full_name: fullName.trim(),
+          email: email.trim(),
+          password,
+        }),
+      })
+      this.setToken(res.access_token)
+      return {
+        token: res.access_token,
+        user: this.mapBackendUser(res.user),
+        source: 'fastapi',
+      }
+    }
+
     await new Promise((r) => setTimeout(r, 180))
+    const sandboxUser: EmployeeUser = {
+      id: `sandbox-${Date.now()}`,
+      name: fullName.trim(),
+      email: email.trim(),
+      role: 'admin',
+      department: 'Workspace',
+      title: 'Workspace Admin',
+      lastLoginAt: 'Active session',
+    }
+    const token = `poc-jwt-${sandboxUser.id}`
+    this.setToken(token)
+    return { token, user: sandboxUser, source: 'sandbox' }
+  }
+
+  async login(email: string, password: string): Promise<AuthResponse> {
     if (!email.trim() || !password.trim()) {
       throw new Error('Company email and password are required.')
     }
+    if (!this.demoMode) {
+      const res = await this.request<{
+        access_token: string
+        user: { id: number; full_name: string; email: string; role: string }
+      }>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim(), password }),
+      })
+      this.setToken(res.access_token)
+      return {
+        token: res.access_token,
+        user: this.mapBackendUser(res.user),
+        source: 'fastapi',
+      }
+    }
 
+    await new Promise((r) => setTimeout(r, 180))
     const matched =
       DEMO_USERS.find((u) => u.email.toLowerCase() === email.trim().toLowerCase()) ??
       DEMO_USERS[0]
 
     const token = `poc-jwt-${matched.id}-${Date.now()}`
     this.setToken(token)
-    return { token, user: matched, source: this.demoMode ? 'sandbox' : 'fastapi' }
+    return { token, user: matched, source: 'sandbox' }
+  }
+
+  async getMe(): Promise<EmployeeUser> {
+    const u = await this.request<{ id: number; full_name: string; email: string; role: string }>(
+      '/auth/me',
+      { method: 'GET' }
+    )
+    return this.mapBackendUser(u)
   }
 
   // ── Chat & Conversations (/chat, /conversations) ───────────────────────────
