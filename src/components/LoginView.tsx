@@ -3,14 +3,6 @@ import { useApp } from '../context/AppContext'
 import '../styles/login.css'
 
 type AuthMode = 'login' | 'signup'
-type CrmChoice = 'zoho_mcp' | 'salesforce' | 'hubspot' | 'pipedrive'
-
-const CRM_CHOICES: Array<{ id: CrmChoice; label: string; color: string }> = [
-  { id: 'zoho_mcp', label: 'Zoho', color: '#b45fd6' },
-  { id: 'salesforce', label: 'Salesforce', color: '#1aa3e8' },
-  { id: 'hubspot', label: 'HubSpot', color: '#ff6a45' },
-  { id: 'pipedrive', label: 'Pipedrive', color: '#1fb35a' },
-]
 
 const STRENGTH_LEVELS: Array<[string, string]> = [
   ['', 'Use 8+ characters with a number and a symbol.'],
@@ -35,7 +27,7 @@ function getPasswordStrength(v: string): number {
 }
 
 export function LoginView() {
-  const { login, theme, toggleTheme, setActiveNav, connectProvider } = useApp()
+  const { login, theme, toggleTheme } = useApp()
 
   const [mode, setMode] = useState<AuthMode>(() =>
     window.location.hash === '#signup' ? 'signup' : 'login'
@@ -56,7 +48,6 @@ export function LoginView() {
   const [signupEmail, setSignupEmail] = useState('')
   const [signupPass, setSignupPass] = useState('')
   const [signupShowPass, setSignupShowPass] = useState(false)
-  const [selectedCrm, setSelectedCrm] = useState<CrmChoice>('zoho_mcp')
   const [signupBadName, setSignupBadName] = useState(false)
   const [signupBadEmail, setSignupBadEmail] = useState(false)
   const [signupBadPass, setSignupBadPass] = useState(false)
@@ -496,8 +487,6 @@ export function LoginView() {
     setSignupStatus('loading')
     try {
       await login(signupEmail.trim(), signupPass)
-      await connectProvider(selectedCrm)
-      setActiveNav('connect')
       setSignupStatus('done')
     } catch (err) {
       setSignupStatus('idle')
@@ -732,24 +721,6 @@ export function LoginView() {
                 </div>
                 <div className="auth-hint">{STRENGTH_LEVELS[strength][1]}</div>
                 <div className="auth-msg">Choose a password with at least 8 characters.</div>
-              </div>
-
-              <span className="auth-label" style={{ marginBottom: 8 }}>
-                Connect a CRM first
-              </span>
-              <div className="auth-chips">
-                {CRM_CHOICES.map((crm) => (
-                  <button
-                    key={crm.id}
-                    type="button"
-                    className="auth-chip"
-                    aria-pressed={selectedCrm === crm.id}
-                    onClick={() => setSelectedCrm(crm.id)}
-                  >
-                    <i style={{ background: crm.color }} />
-                    {crm.label}
-                  </button>
-                ))}
               </div>
 
               {signupError && <div className="auth-msg" style={{ display: 'block', marginBottom: 12 }}>{signupError}</div>}
