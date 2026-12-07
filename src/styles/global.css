@@ -689,6 +689,7 @@ pre {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  max-width: 100%;
 }
 
 .pill-btn.active {
@@ -997,8 +998,22 @@ table.data-table {
 
 .schema-layout {
   display: grid;
-  grid-template-columns: 200px 1fr;
+  grid-template-columns: 250px minmax(0, 1fr);
   gap: 16px;
+  align-items: start;
+}
+
+.schema-layout > aside {
+  min-width: 0;
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.grid-2 > *,
+.grid-3 > *,
+.grid-4 > * {
+  min-width: 0;
 }
 
 .terminal-log {

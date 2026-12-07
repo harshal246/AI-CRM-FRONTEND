@@ -104,21 +104,26 @@ export function SchemaExplorerView() {
                 <button
                   key={t.id}
                   type="button"
+                  title={t.table_name}
                   className={`pill-btn ${backendTableDetail?.id === t.id ? 'active' : ''}`}
-                  style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px' }}
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', padding: '8px 12px', textAlign: 'left' }}
                   onClick={() => void loadBackendTableDetail(t.id)}
                 >
-                  <span>{t.table_name}</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                    {t.table_name}
+                  </span>
                 </button>
               ))}
             </aside>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
               {backendTableDetail && (
-                <section className="card">
+                <section className="card" style={{ minWidth: 0 }}>
                   <div className="card-head">
-                    <h2 className="card-title">{backendTableDetail.table_name}</h2>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <h2 className="card-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                      {backendTableDetail.table_name}
+                    </h2>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
                       <span className="chip">{backendTableDetail.columns.length} columns</span>
                     </div>
                   </div>
