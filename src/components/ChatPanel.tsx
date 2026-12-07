@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Send, Sparkles } from 'lucide-react'
+import { Cpu, Send, Sparkles } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { QueryResultView } from './QueryResultView'
 
@@ -43,8 +43,8 @@ export function ChatPanel() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [activeThread?.messages.length, isAskingAi])
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault()
     if (!input.trim() || isAskingAi) return
     const q = input
     setInput('')
@@ -54,29 +54,10 @@ export function ChatPanel() {
   return (
     <div className="card chat-box">
       <div className="card-head" style={{ marginBottom: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 700, fontSize: 14 }}>
-          <Sparkles size={15} color="var(--accent)" />
-          {activeThread.title}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {!company.demoMode && backendDataSources.length > 0 && (
-            <select
-              className="select"
-              style={{ fontSize: 12, padding: '4px 8px' }}
-              value={activeDataSourceId ?? ''}
-              onChange={(e) => setActiveDataSourceId(e.target.value ? Number(e.target.value) : null)}
-              aria-label="Active Backend Data Source"
-            >
-              {backendDataSources.map((ds) => (
-                <option key={ds.id} value={ds.id}>
-                  #{ds.id} {ds.name} ({ds.database_type})
-                </option>
-              ))}
-            </select>
-          )}
-          <span className="chip">
-            {backendHealth?.ollama?.configured_model || company.ollamaModel} ·{' '}
-            {company.demoMode ? 'Sandbox' : 'Live'}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 700, fontSize: 14, minWidth: 0 }}>
+          <Sparkles size={15} color="var(--accent)" style={{ flexShrink: 0 }} />
+          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {activeThread.title}
           </span>
         </div>
       </div>
@@ -128,19 +109,55 @@ export function ChatPanel() {
         ))}
       </div>
 
-      <form className="chat-composer" onSubmit={handleSubmit}>
-        <input
-          className="input"
+      <form className="chat-composer-box" onSubmit={handleSubmit}>
+        <textarea
+          className="chat-composer-input"
+          rows={2}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about your CRM…"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              void handleSubmit()
+            }
+          }}
+          placeholder="Ask about your CRM… (Enter to send, Shift+Enter for new line)"
           aria-label="Ask the CRM AI assistant"
           disabled={isAskingAi}
         />
-        <button type="submit" className="btn btn-primary" disabled={isAskingAi || !input.trim()}>
-          <Send size={14} />
-          Send
-        </button>
+        <div className="chat-composer-footer">
+          <div className="chat-composer-meta">
+            <span className="chip" title="Active LLM Model">
+              <Cpu size={12} />
+              {backendHealth?.ollama?.configured_model || company.ollamaModel} ·{' '}
+              {company.demoMode ? 'Sandbox' : 'Live'}
+            </span>
+            {!company.demoMode && backendDataSources.length > 0 && (
+              <select
+                className="select"
+                style={{ fontSize: 12, padding: '4px 8px', borderRadius: 999 }}
+                value={activeDataSourceId ?? ''}
+                onChange={(e) => setActiveDataSourceId(e.target.value ? Number(e.target.value) : null)}
+                aria-label="Active Backend Data Source"
+              >
+                {backendDataSources.map((ds) => (
+                  <option key={ds.id} value={ds.id}>
+                    #{ds.id} {ds.name} ({ds.database_type})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <button
+            type="submit"
+            className="btn btn-primary btn-sm"
+            style={{ borderRadius: 999 }}
+            disabled={isAskingAi || !input.trim()}
+          >
+            <Send size={13} />
+            Send
+          </button>
+        </div>
       </form>
     </div>
   )

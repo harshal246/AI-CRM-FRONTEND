@@ -38,7 +38,7 @@ export function AssistantView() {
 
   return (
     <div className="ai-layout">
-      <aside className="card" style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <aside className="card" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', overflow: 'hidden' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <h2 className="card-title">History ({threads.length})</h2>
           <button
