@@ -8,7 +8,6 @@ import {
   Play,
   Plus,
   RefreshCw,
-  ShieldCheck,
   Sparkles,
   Trash2,
   Unplug,
@@ -37,7 +36,6 @@ export function ConnectCrmView() {
     saveBackendDataSource,
     testBackendDataSource,
     deleteBackendDataSource,
-    enableAllBackendTables,
     startZohoOAuth,
     startSalesforceOAuth,
     connectZohoMcp,
@@ -760,18 +758,6 @@ export function ConnectCrmView() {
               <RefreshCw size={14} />
               Sync Schema
             </button>
-
-            {!company.demoMode && activeDataSourceId !== null && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => enableAllBackendTables(activeDataSourceId)}
-                disabled={busy}
-              >
-                <ShieldCheck size={14} />
-                Enable All
-              </button>
-            )}
 
             {(connection.schemaDiscovered || activeDataSourceId !== null) && (
               <button type="button" className="btn" onClick={() => setActiveNav('schema')}>

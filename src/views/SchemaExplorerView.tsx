@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Copy, KeyRound, Plus, RefreshCw, Save, ShieldCheck } from 'lucide-react'
+import { Copy, KeyRound, Plus, RefreshCw, Save } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import type { CrmTableName, RevenueRule } from '../types/crm'
 
@@ -21,10 +21,8 @@ export function SchemaExplorerView() {
     backendGlossary,
     loadBackendTableDetail,
     saveBackendTableDescription,
-    toggleBackendTableEnabled,
     saveBackendColumnDescription,
     updateBackendColumnSettings,
-    enableAllBackendTables,
     addBackendGlossaryTerm,
   } = useApp()
 
@@ -83,14 +81,6 @@ export function SchemaExplorerView() {
           </div>
 
           <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => void enableAllBackendTables(activeDataSourceId)}
-            >
-              <ShieldCheck size={13} />
-              Enable All
-            </button>
             <button type="button" className="btn btn-primary btn-sm" onClick={handleRefresh} disabled={refreshing}>
               <RefreshCw size={13} />
               {refreshing ? 'Syncing…' : 'Discover Schema'}
@@ -119,7 +109,6 @@ export function SchemaExplorerView() {
                   onClick={() => void loadBackendTableDetail(t.id)}
                 >
                   <span>{t.table_name}</span>
-                  <span style={{ opacity: 0.75 }}>{t.is_enabled ? 'ON' : 'OFF'}</span>
                 </button>
               ))}
             </aside>
@@ -131,18 +120,6 @@ export function SchemaExplorerView() {
                     <h2 className="card-title">{backendTableDetail.table_name}</h2>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                       <span className="chip">{backendTableDetail.columns.length} columns</span>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${backendTableDetail.is_enabled ? 'btn-primary' : ''}`}
-                        onClick={() =>
-                          void toggleBackendTableEnabled(
-                            backendTableDetail.id,
-                            !backendTableDetail.is_enabled
-                          )
-                        }
-                      >
-                        {backendTableDetail.is_enabled ? 'Enabled for AI' : 'Disabled'}
-                      </button>
                     </div>
                   </div>
 
@@ -221,17 +198,6 @@ export function SchemaExplorerView() {
                             </td>
                             <td>
                               <div style={{ display: 'flex', gap: 4 }}>
-                                <button
-                                  type="button"
-                                  className={`btn btn-sm ${col.is_queryable ? 'btn-primary' : ''}`}
-                                  onClick={() =>
-                                    void updateBackendColumnSettings(col.id, {
-                                      is_queryable: !col.is_queryable,
-                                    })
-                                  }
-                                >
-                                  {col.is_queryable ? 'Queryable' : 'Hidden'}
-                                </button>
                                 <button
                                   type="button"
                                   className={`btn btn-sm ${col.is_sensitive ? 'btn-primary' : ''}`}
