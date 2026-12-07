@@ -34,6 +34,14 @@ export function OverviewView() {
   } = useApp()
   const [selectedDealId, setSelectedDealId] = useState<number>(db.deals[0]?.id ?? 1)
   const [sortAsc, setSortAsc] = useState<boolean>(false)
+  const [convPage, setConvPage] = useState<number>(1)
+  const convPageSize = 8
+  const totalConvPages = Math.max(1, Math.ceil(backendConversations.length / convPageSize))
+  const safeConvPage = Math.min(convPage, totalConvPages)
+  const paginatedConvs = backendConversations.slice(
+    (safeConvPage - 1) * convPageSize,
+    safeConvPage * convPageSize
+  )
 
   if (!company.demoMode) {
     const activeDs = backendDataSources.find((d) => d.id === activeDataSourceId) ?? backendDataSources[0]
@@ -144,7 +152,7 @@ export function OverviewView() {
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {backendConversations.slice(0, 8).map((conv) => (
+                  {paginatedConvs.map((conv) => (
                     <div key={conv.id} className="setting-row">
                       <div style={{ minWidth: 0 }}>
                         <strong style={{ fontSize: 13 }}>{conv.title || `Conversation #${conv.id}`}</strong>
@@ -174,6 +182,37 @@ export function OverviewView() {
                       </div>
                     </div>
                   ))}
+                  {totalConvPages > 1 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        paddingTop: 8,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={safeConvPage <= 1}
+                        onClick={() => setConvPage((p) => Math.max(1, p - 1))}
+                      >
+                        Prev
+                      </button>
+                      <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                        Page {safeConvPage} of {totalConvPages} ({backendConversations.length} total)
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={safeConvPage >= totalConvPages}
+                        onClick={() => setConvPage((p) => Math.min(totalConvPages, p + 1))}
+                      >
+                        Next
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
