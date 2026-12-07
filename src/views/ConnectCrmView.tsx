@@ -700,8 +700,6 @@ export function ConnectCrmView() {
                   <option value="Salesforce REST">Salesforce REST</option>
                   <option value="HubSpot CRM v3">HubSpot CRM v3</option>
                   <option value="Pipedrive REST">Pipedrive REST</option>
-                  <option value="Microsoft Dynamics 365">Microsoft Dynamics 365</option>
-                  <option value="Freshsales CRM">Freshsales CRM</option>
                   <option value="Custom REST / OAuth2">Custom REST / OAuth2</option>
                 </select>
               </label>
