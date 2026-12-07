@@ -261,9 +261,10 @@ export const INITIAL_INTEGRATIONS = [
     id: 'int-salesforce',
     provider: 'salesforce' as const,
     name: 'Salesforce',
-    subtitle: 'OAuth 2.0 · Accounts, Contacts, Opportunities, Cases',
-    authType: 'OAuth 2.0' as const,
-    defaultEndpoint: 'https://login.salesforce.com/services/data/v60.0',
+    subtitle: 'Managed OAuth · Salesforce Hosted MCP (SObject Reads & SOQL)',
+    authType: 'MCP' as const,
+    defaultEndpoint: 'https://api.salesforce.com/platform/mcp/v1/.../sobject-reads',
+    supportsLiveOAuth: true,
     status: 'available' as const,
   },
   {

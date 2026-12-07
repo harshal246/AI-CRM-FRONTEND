@@ -39,6 +39,7 @@ export function ConnectCrmView() {
     deleteBackendDataSource,
     enableAllBackendTables,
     startZohoOAuth,
+    startSalesforceOAuth,
     connectZohoMcp,
     mcpTools,
     loadZohoMcpTools,
@@ -51,6 +52,9 @@ export function ConnectCrmView() {
   const [sourceName, setSourceName] = useState('')
   const [mcpName, setMcpName] = useState('Zoho MCP Server')
   const [mcpUrl, setMcpUrl] = useState('')
+  const [sfName, setSfName] = useState('Salesforce CRM')
+  const [sfMcpUrl, setSfMcpUrl] = useState('')
+  const [sfAuthBaseUrl, setSfAuthBaseUrl] = useState('https://login.salesforce.com')
   const [zohoName, setZohoName] = useState('Zoho People')
   const [zohoProduct, setZohoProduct] = useState<'zoho_people' | 'zoho_crm'>('zoho_people')
   const [zohoDc, setZohoDc] = useState('in')
@@ -172,6 +176,25 @@ export function ConnectCrmView() {
     }
   }
 
+  const handleSalesforceStartAuth = async () => {
+    setBusy(true)
+    setLogs([`Starting Salesforce Managed OAuth for "${sfName.trim() || 'Salesforce CRM'}"…`])
+    try {
+      await startSalesforceOAuth({
+        name: sfName.trim() || 'Salesforce CRM',
+        ...(sfMcpUrl.trim() ? { mcp_url: sfMcpUrl.trim() } : {}),
+        auth_base_url: sfAuthBaseUrl,
+      })
+    } catch (err) {
+      setLogs((prev) => [
+        ...prev,
+        `✗ ${err instanceof Error ? err.message : 'Salesforce OAuth start failed'}`,
+      ])
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const fillSampleSqlite = () => {
     updateConnection({
       mode: 'database',
@@ -188,6 +211,7 @@ export function ConnectCrmView() {
   }
 
   const isZohoMcp = connection.mode === 'api' && connection.apiProvider === 'Zoho MCP (Server)'
+  const isSalesforceMcp = connection.mode === 'api' && connection.apiProvider === 'Salesforce REST'
   const isZohoOAuth =
     connection.mode === 'api' &&
     (connection.apiProvider === 'Zoho People OAuth' || connection.apiProvider === 'Zoho CRM API')
@@ -342,9 +366,11 @@ export function ConnectCrmView() {
                 ? 'Custom Database Connection'
                 : isZohoMcp
                   ? 'Zoho MCP Server Connection'
-                  : isZohoOAuth
-                    ? `${zohoProduct === 'zoho_crm' ? 'Zoho CRM' : 'Zoho People'} OAuth 2.0`
-                    : 'CRM API Connection'}
+                  : isSalesforceMcp
+                    ? 'Salesforce Hosted MCP (Managed OAuth)'
+                    : isZohoOAuth
+                      ? `${zohoProduct === 'zoho_crm' ? 'Zoho CRM' : 'Zoho People'} OAuth 2.0`
+                      : 'CRM API Connection'}
             </h2>
             <span className={`chip ${connection.connected || activeDataSourceId !== null ? 'ok' : 'err'}`}>
               {connection.connected || activeDataSourceId !== null ? 'Connected' : 'Disconnected'}
@@ -508,6 +534,44 @@ export function ConnectCrmView() {
                 </div>
               )}
             </div>
+          ) : isSalesforceMcp ? (
+            <div className="form-grid">
+              <div className="grid-2">
+                <label className="field-label">
+                  Connection Name
+                  <input
+                    className="input"
+                    value={sfName}
+                    onChange={(e) => setSfName(e.target.value)}
+                    placeholder="Salesforce CRM"
+                  />
+                </label>
+                <label className="field-label">
+                  Salesforce Environment
+                  <select
+                    className="input"
+                    value={sfAuthBaseUrl}
+                    onChange={(e) => setSfAuthBaseUrl(e.target.value)}
+                  >
+                    <option value="https://login.salesforce.com">Production / Developer (login.salesforce.com)</option>
+                    <option value="https://test.salesforce.com">Sandbox (test.salesforce.com)</option>
+                  </select>
+                </label>
+              </div>
+              <label className="field-label">
+                Salesforce SObject Reads MCP URL (optional if SALESFORCE_MCP_URL is set in backend .env)
+                <input
+                  className="input"
+                  value={sfMcpUrl}
+                  onChange={(e) => setSfMcpUrl(e.target.value)}
+                  placeholder="https://api.salesforce.com/platform/mcp/v1/d/YOUR-MY-DOMAIN/develop/platform/sobject-reads"
+                />
+              </label>
+              <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
+                Managed OAuth (PKCE + Refresh Token): clicking <strong>Connect Salesforce</strong> redirects you to
+                Salesforce to approve read-only MCP access, then stores encrypted tokens in your backend automatically.
+              </div>
+            </div>
           ) : isZohoOAuth ? (
             <div className="form-grid">
               <div className="grid-2">
@@ -652,6 +716,16 @@ export function ConnectCrmView() {
                   </button>
                 )}
               </>
+            ) : isSalesforceMcp ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleSalesforceStartAuth}
+                disabled={busy}
+              >
+                <KeyRound size={14} />
+                Connect Salesforce
+              </button>
             ) : isZohoOAuth ? (
               <button
                 type="button"

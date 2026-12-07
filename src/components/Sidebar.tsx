@@ -9,7 +9,6 @@ import {
   Settings,
   Table2,
 } from 'lucide-react'
-import { DEMO_USERS } from '../data/seed'
 import { useApp } from '../context/AppContext'
 import type { NavSection, Permission } from '../types/crm'
 import { Logo } from './Logo'
@@ -37,7 +36,7 @@ export function Sidebar({
   open: boolean
   onClose: () => void
 }) {
-  const { company, activeNav, setActiveNav, can, logout, user, switchDemoRole, db, backendTables } = useApp()
+  const { company, activeNav, setActiveNav, can, logout, db, backendTables } = useApp()
 
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (!item.permission) return true
@@ -99,37 +98,6 @@ export function Sidebar({
             <span>Settings</span>
           </button>
         </nav>
-
-        <div className="sidebar-section-label">Members</div>
-        <div className="sidebar-members">
-          {DEMO_USERS.map((member) => {
-            const initials = member.name
-              .split(' ')
-              .map((n) => n[0])
-              .join('')
-              .slice(0, 2)
-            const active = user?.id === member.id
-            return (
-              <button
-                key={member.id}
-                type="button"
-                className={`member-btn ${active ? 'active' : ''}`}
-                onClick={() => switchDemoRole(member.role)}
-                title={`Switch to ${member.name} (${member.role})`}
-              >
-                <div className={`avatar ${active ? 'avatar-online' : ''}`} style={{ width: 26, height: 26, fontSize: 10 }}>
-                  {initials}
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {member.name}
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>{member.role}</div>
-                </div>
-              </button>
-            )
-          })}
-        </div>
       </div>
 
       <div className="sidebar-footer">

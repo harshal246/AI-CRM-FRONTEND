@@ -24,6 +24,7 @@ import type {
   RoleDefinition,
   SchemaTable,
   SecuritySettings,
+  SalesforceMcpStartAuthPayload,
   ZohoMcpConnectPayload,
   ZohoStartAuthPayload,
 } from '../types/crm'
@@ -455,6 +456,25 @@ export class BackendApiClient {
       },
       45000
     )
+  }
+
+  // ── Salesforce Hosted MCP Managed OAuth (/connectors/salesforce/*) ─────────
+  async startSalesforceOAuth(
+    payload: SalesforceMcpStartAuthPayload
+  ): Promise<{ authorize_url: string }> {
+    return await this.request<{ authorize_url: string }>('/connectors/salesforce/start-auth', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async listSalesforceMcpTools(dataSourceId: number): Promise<McpToolInfo[]> {
+    const res = await this.request<{ tools: McpToolInfo[] }>(
+      `/connectors/salesforce/${dataSourceId}/tools`,
+      { method: 'GET' },
+      30000
+    )
+    return res.tools ?? []
   }
 
   // ── Integrations & Connection Testing (supports both Live + Sandbox) ───────

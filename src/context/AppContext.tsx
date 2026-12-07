@@ -43,6 +43,7 @@ import type {
   RevenueRule,
   RoleDefinition,
   RoleId,
+  SalesforceMcpStartAuthPayload,
   SchemaTable,
   SecuritySettings,
   ZohoMcpConnectPayload,
@@ -128,6 +129,7 @@ interface AppContextValue {
     mapped_value?: string | null
   }) => Promise<void>
   startZohoOAuth: (payload: ZohoStartAuthPayload) => Promise<void>
+  startSalesforceOAuth: (payload: SalesforceMcpStartAuthPayload) => Promise<void>
   connectZohoMcp: (payload: ZohoMcpConnectPayload) => Promise<BackendDataSource | null>
   mcpTools: McpToolInfo[]
   loadZohoMcpTools: (dataSourceId?: number) => Promise<void>
@@ -423,11 +425,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Sync connector card statuses with real saved backend data sources
       const sqlDialects = new Set(['mysql', 'postgresql', 'sqlite', 'mssql', 'oracle'])
       const hasMcp = sources.some((s) => s.database_type === 'zoho_mcp')
+      const hasSfMcp = sources.some((s) => s.database_type === 'salesforce_mcp')
       const hasSql = sources.some((s) => sqlDialects.has(s.database_type))
       setIntegrations((prev) =>
         prev.map((item) => {
           if (item.provider === 'zoho_mcp') {
             return { ...item, status: hasMcp ? 'connected' : 'available', lastSyncedAt: hasMcp ? 'Live MCP' : undefined }
+          }
+          if (item.provider === 'salesforce') {
+            return {
+              ...item,
+              status: hasSfMcp ? 'connected' : 'available',
+              lastSyncedAt: hasSfMcp ? 'Salesforce MCP' : undefined,
+            }
           }
           if (item.provider === 'database') {
             return { ...item, status: hasSql ? 'connected' : 'available', lastSyncedAt: hasSql ? 'SQL Connected' : undefined }
@@ -437,6 +447,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       )
 
       const params = new URLSearchParams(window.location.search)
+      const sfDsId = params.get('ds_id')
+      if (params.get('salesforce') === 'connected' && sfDsId) {
+        const parsedId = Number(sfDsId)
+        if (Number.isFinite(parsedId)) {
+          setActiveDataSourceId(parsedId)
+          setIntegrations((prev) =>
+            prev.map((item) =>
+              item.provider === 'salesforce'
+                ? { ...item, status: 'connected', lastSyncedAt: 'Salesforce MCP' }
+                : item
+            )
+          )
+          showToast(`Salesforce MCP connected (Data Source #${parsedId})`)
+          window.history.replaceState({}, '', window.location.pathname)
+          return
+        }
+      }
       const zohoDsId = params.get('ds_id')
       if (params.get('zoho_connected') === '1' && zohoDsId) {
         const parsedId = Number(zohoDsId)
@@ -712,6 +739,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       const res = await apiRef.current.startZohoOAuth(payload)
       window.location.href = res.authorize_url
+    },
+    [company.demoMode, showToast]
+  )
+
+  const startSalesforceOAuth = useCallback(
+    async (payload: SalesforceMcpStartAuthPayload) => {
+      if (company.demoMode) {
+        showToast('Switch off Sandbox Mode in Settings to connect Salesforce MCP')
+        return
+      }
+      const res = await apiRef.current.startSalesforceOAuth(payload)
+      window.location.assign(res.authorize_url)
     },
     [company.demoMode, showToast]
   )
@@ -1016,6 +1055,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateBackendColumnSettings,
       addBackendGlossaryTerm,
       startZohoOAuth,
+      startSalesforceOAuth,
       connectZohoMcp,
       mcpTools,
       loadZohoMcpTools,
@@ -1094,6 +1134,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateBackendColumnSettings,
       addBackendGlossaryTerm,
       startZohoOAuth,
+      startSalesforceOAuth,
       connectZohoMcp,
       mcpTools,
       loadZohoMcpTools,

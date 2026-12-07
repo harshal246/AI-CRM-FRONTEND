@@ -193,6 +193,12 @@ export interface ZohoMcpConnectPayload {
   mcp_url?: string
 }
 
+export interface SalesforceMcpStartAuthPayload {
+  name: string
+  mcp_url?: string
+  auth_base_url?: string
+}
+
 export interface BackendHealthResponse {
   status: string
   internal_db: string

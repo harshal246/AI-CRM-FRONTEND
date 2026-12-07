@@ -6,7 +6,6 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
   const {
     activeNav,
     setActiveNav,
-    connection,
     theme,
     toggleTheme,
     can,
@@ -51,12 +50,6 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       </div>
 
       <div className="topbar-right">
-        <span className={`chip ${connection.connected ? 'ok' : 'err'}`}>
-          <span className={connection.connected ? 'pulse-dot' : ''} />
-          {!connection.connected && '● '}
-          {connection.mode === 'database' ? connection.databaseName : connection.apiProvider}
-        </span>
-
         <button
           type="button"
           className="icon-btn"
