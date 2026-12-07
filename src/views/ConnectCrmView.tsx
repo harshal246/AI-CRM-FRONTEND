@@ -38,6 +38,7 @@ export function ConnectCrmView() {
     deleteBackendDataSource,
     startZohoOAuth,
     startSalesforceOAuth,
+    startHubSpotOAuth,
     connectZohoMcp,
     mcpTools,
     loadZohoMcpTools,
@@ -53,6 +54,8 @@ export function ConnectCrmView() {
   const [sfName, setSfName] = useState('Salesforce CRM')
   const [sfMcpUrl, setSfMcpUrl] = useState('')
   const [sfAuthBaseUrl, setSfAuthBaseUrl] = useState('https://login.salesforce.com')
+  const [hsName, setHsName] = useState('HubSpot CRM')
+  const [hsMcpUrl, setHsMcpUrl] = useState('')
   const [zohoName, setZohoName] = useState('Zoho People')
   const [zohoProduct, setZohoProduct] = useState<'zoho_people' | 'zoho_crm'>('zoho_people')
   const [zohoDc, setZohoDc] = useState('in')
@@ -193,6 +196,24 @@ export function ConnectCrmView() {
     }
   }
 
+  const handleHubSpotStartAuth = async () => {
+    setBusy(true)
+    setLogs([`Starting HubSpot Managed OAuth for "${hsName.trim() || 'HubSpot CRM'}"…`])
+    try {
+      await startHubSpotOAuth({
+        name: hsName.trim() || 'HubSpot CRM',
+        ...(hsMcpUrl.trim() ? { mcp_url: hsMcpUrl.trim() } : {}),
+      })
+    } catch (err) {
+      setLogs((prev) => [
+        ...prev,
+        `✗ ${err instanceof Error ? err.message : 'HubSpot OAuth start failed'}`,
+      ])
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const fillSampleSqlite = () => {
     updateConnection({
       mode: 'database',
@@ -210,6 +231,7 @@ export function ConnectCrmView() {
 
   const isZohoMcp = connection.mode === 'api' && connection.apiProvider === 'Zoho MCP (Server)'
   const isSalesforceMcp = connection.mode === 'api' && connection.apiProvider === 'Salesforce REST'
+  const isHubSpotMcp = connection.mode === 'api' && connection.apiProvider === 'HubSpot CRM v3'
   const isZohoOAuth =
     connection.mode === 'api' &&
     (connection.apiProvider === 'Zoho People OAuth' || connection.apiProvider === 'Zoho CRM API')
@@ -366,7 +388,9 @@ export function ConnectCrmView() {
                   ? 'Zoho MCP Server Connection'
                   : isSalesforceMcp
                     ? 'Salesforce Hosted MCP (Managed OAuth)'
-                    : isZohoOAuth
+                    : isHubSpotMcp
+                      ? 'HubSpot Hosted MCP (OAuth 2.1 + PKCE)'
+                      : isZohoOAuth
                       ? `${zohoProduct === 'zoho_crm' ? 'Zoho CRM' : 'Zoho People'} OAuth 2.0`
                       : 'CRM API Connection'}
             </h2>
@@ -570,6 +594,31 @@ export function ConnectCrmView() {
                 Salesforce to approve read-only MCP access, then stores encrypted tokens in your backend automatically.
               </div>
             </div>
+          ) : isHubSpotMcp ? (
+            <div className="form-grid">
+              <label className="field-label">
+                Connection Name
+                <input
+                  className="input"
+                  value={hsName}
+                  onChange={(e) => setHsName(e.target.value)}
+                  placeholder="HubSpot CRM"
+                />
+              </label>
+              <label className="field-label">
+                HubSpot MCP Server URL (optional if HUBSPOT_MCP_URL is set in backend .env)
+                <input
+                  className="input"
+                  value={hsMcpUrl}
+                  onChange={(e) => setHsMcpUrl(e.target.value)}
+                  placeholder="https://mcp-na2.hubspot.com"
+                />
+              </label>
+              <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
+                OAuth 2.1 + PKCE: clicking <strong>Connect HubSpot</strong> redirects you to HubSpot to
+                approve read-only MCP access, using the credentials configured in your backend <code>.env</code>.
+              </div>
+            </div>
           ) : isZohoOAuth ? (
             <div className="form-grid">
               <div className="grid-2">
@@ -723,6 +772,16 @@ export function ConnectCrmView() {
               >
                 <KeyRound size={14} />
                 Connect Salesforce
+              </button>
+            ) : isHubSpotMcp ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleHubSpotStartAuth}
+                disabled={busy}
+              >
+                <KeyRound size={14} />
+                Connect HubSpot
               </button>
             ) : isZohoOAuth ? (
               <button

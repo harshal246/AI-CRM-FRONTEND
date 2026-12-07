@@ -19,6 +19,8 @@ import type {
   DatabaseDriver,
   EmployeeUser,
   HardwareProfile,
+  HubSpotDefaultsResponse,
+  HubSpotMcpStartAuthPayload,
   McpToolInfo,
   RevenueRule,
   RoleDefinition,
@@ -476,6 +478,31 @@ export class BackendApiClient {
   async listSalesforceMcpTools(dataSourceId: number): Promise<McpToolInfo[]> {
     const res = await this.request<{ tools: McpToolInfo[] }>(
       `/connectors/salesforce/${dataSourceId}/tools`,
+      { method: 'GET' },
+      30000
+    )
+    return res.tools ?? []
+  }
+
+  // ── HubSpot Hosted MCP OAuth 2.1 + PKCE (/connectors/hubspot/*) ────────────
+  async getHubSpotDefaults(): Promise<HubSpotDefaultsResponse> {
+    return await this.request<HubSpotDefaultsResponse>('/connectors/hubspot/defaults', {
+      method: 'GET',
+    })
+  }
+
+  async startHubSpotOAuth(
+    payload: HubSpotMcpStartAuthPayload
+  ): Promise<{ authorize_url: string }> {
+    return await this.request<{ authorize_url: string }>('/connectors/hubspot/start-auth', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async listHubSpotMcpTools(dataSourceId: number): Promise<McpToolInfo[]> {
+    const res = await this.request<{ tools: McpToolInfo[] }>(
+      `/connectors/hubspot/${dataSourceId}/tools`,
       { method: 'GET' },
       30000
     )

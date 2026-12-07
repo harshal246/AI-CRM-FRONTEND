@@ -199,6 +199,17 @@ export interface SalesforceMcpStartAuthPayload {
   auth_base_url?: string
 }
 
+export interface HubSpotMcpStartAuthPayload {
+  name: string
+  mcp_url?: string
+}
+
+export interface HubSpotDefaultsResponse {
+  mcp_url: string
+  redirect_uri: string
+  configured: boolean
+}
+
 export interface BackendHealthResponse {
   status: string
   internal_db: string

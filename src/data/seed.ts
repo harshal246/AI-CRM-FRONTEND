@@ -271,9 +271,10 @@ export const INITIAL_INTEGRATIONS = [
     id: 'int-hubspot',
     provider: 'hubspot' as const,
     name: 'HubSpot CRM',
-    subtitle: 'OAuth 2.0 · Contacts, Companies, Deals, Tickets',
-    authType: 'OAuth 2.0' as const,
-    defaultEndpoint: 'https://api.hubapi.com/crm/v3',
+    subtitle: 'OAuth 2.1 + PKCE · HubSpot Hosted MCP (Contacts, Companies, Deals)',
+    authType: 'MCP' as const,
+    defaultEndpoint: 'https://mcp-na2.hubspot.com',
+    supportsLiveOAuth: true,
     status: 'available' as const,
   },
   {

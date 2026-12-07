@@ -37,6 +37,7 @@ import type {
   EmployeeUser,
   HardwarePermissionState,
   HardwareProfile,
+  HubSpotMcpStartAuthPayload,
   McpToolInfo,
   NavSection,
   Permission,
@@ -130,6 +131,7 @@ interface AppContextValue {
   }) => Promise<void>
   startZohoOAuth: (payload: ZohoStartAuthPayload) => Promise<void>
   startSalesforceOAuth: (payload: SalesforceMcpStartAuthPayload) => Promise<void>
+  startHubSpotOAuth: (payload: HubSpotMcpStartAuthPayload) => Promise<void>
   connectZohoMcp: (payload: ZohoMcpConnectPayload) => Promise<BackendDataSource | null>
   mcpTools: McpToolInfo[]
   loadZohoMcpTools: (dataSourceId?: number) => Promise<void>
@@ -455,6 +457,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const sqlDialects = new Set(['mysql', 'postgresql', 'sqlite', 'mssql', 'oracle'])
       const hasMcp = sources.some((s) => s.database_type === 'zoho_mcp')
       const hasSfMcp = sources.some((s) => s.database_type === 'salesforce_mcp')
+      const hasHubSpotMcp = sources.some((s) => s.database_type === 'hubspot_mcp')
       const hasSql = sources.some((s) => sqlDialects.has(s.database_type))
       setIntegrations((prev) =>
         prev.map((item) => {
@@ -466,6 +469,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ...item,
               status: hasSfMcp ? 'connected' : 'available',
               lastSyncedAt: hasSfMcp ? 'Salesforce MCP' : undefined,
+            }
+          }
+          if (item.provider === 'hubspot') {
+            return {
+              ...item,
+              status: hasHubSpotMcp ? 'connected' : 'available',
+              lastSyncedAt: hasHubSpotMcp ? 'HubSpot MCP' : undefined,
             }
           }
           if (item.provider === 'database') {
@@ -489,6 +499,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             )
           )
           showToast(`Salesforce MCP connected (Data Source #${parsedId})`)
+          window.history.replaceState({}, '', window.location.pathname)
+          return
+        }
+      }
+      if (params.get('hubspot_connected') === '1' && sfDsId) {
+        const parsedId = Number(sfDsId)
+        if (Number.isFinite(parsedId)) {
+          setActiveDataSourceId(parsedId)
+          setIntegrations((prev) =>
+            prev.map((item) =>
+              item.provider === 'hubspot'
+                ? { ...item, status: 'connected', lastSyncedAt: 'HubSpot MCP' }
+                : item
+            )
+          )
+          showToast(`HubSpot MCP connected (Data Source #${parsedId})`)
           window.history.replaceState({}, '', window.location.pathname)
           return
         }
@@ -779,6 +805,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return
       }
       const res = await apiRef.current.startSalesforceOAuth(payload)
+      window.location.assign(res.authorize_url)
+    },
+    [company.demoMode, showToast]
+  )
+
+  const startHubSpotOAuth = useCallback(
+    async (payload: HubSpotMcpStartAuthPayload) => {
+      if (company.demoMode) {
+        showToast('Switch off Sandbox Mode in Settings to connect HubSpot MCP')
+        return
+      }
+      const res = await apiRef.current.startHubSpotOAuth(payload)
       window.location.assign(res.authorize_url)
     },
     [company.demoMode, showToast]
@@ -1111,6 +1149,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addBackendGlossaryTerm,
       startZohoOAuth,
       startSalesforceOAuth,
+      startHubSpotOAuth,
       connectZohoMcp,
       mcpTools,
       loadZohoMcpTools,
@@ -1190,6 +1229,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addBackendGlossaryTerm,
       startZohoOAuth,
       startSalesforceOAuth,
+      startHubSpotOAuth,
       connectZohoMcp,
       mcpTools,
       loadZohoMcpTools,
