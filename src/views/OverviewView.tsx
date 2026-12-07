@@ -30,6 +30,7 @@ export function OverviewView() {
     backendTables,
     backendConversations,
     loadBackendConversationMessages,
+    deleteThread,
   } = useApp()
   const [selectedDealId, setSelectedDealId] = useState<number>(db.deals[0]?.id ?? 1)
   const [sortAsc, setSortAsc] = useState<boolean>(false)
@@ -151,16 +152,26 @@ export function OverviewView() {
                           Source #{conv.data_source_id}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={async () => {
-                          await loadBackendConversationMessages(conv.id)
-                          setActiveNav('assistant')
-                        }}
-                      >
-                        Open
-                      </button>
+                      <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={async () => {
+                            await loadBackendConversationMessages(conv.id)
+                            setActiveNav('assistant')
+                          }}
+                        >
+                          Open
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          title="Delete conversation"
+                          onClick={() => deleteThread(`backend-conv-${conv.id}`)}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
