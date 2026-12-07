@@ -255,6 +255,11 @@ export class BackendApiClient {
     )
   }
 
+  async deleteConversation(conversationId: number): Promise<void> {
+    if (this.demoMode) return
+    await this.request<void>(`/conversations/${conversationId}`, { method: 'DELETE' })
+  }
+
   // ── Data Sources (/data-sources) ───────────────────────────────────────────
   async listDataSources(): Promise<BackendDataSource[]> {
     if (this.demoMode) return []

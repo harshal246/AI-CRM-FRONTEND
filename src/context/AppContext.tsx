@@ -422,6 +422,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setBackendDataSources(sources)
       setBackendConversations(convs)
 
+      if (convs.length > 0) {
+        for (const conv of convs) {
+          const tid = `backend-conv-${conv.id}`
+          backendThreadMapRef.current[`${tid}:${conv.data_source_id}`] = conv.id
+        }
+        setThreads((prev) => {
+          const existingById = new Map(prev.map((t) => [t.id, t]))
+          const drafts = prev.filter((t) => !t.id.startsWith('backend-conv-') && t.id !== 'thread-welcome')
+          const savedThreads: ChatThread[] = convs.map((conv) => {
+            const tid = `backend-conv-${conv.id}`
+            const existing = existingById.get(tid)
+            const timeLabel = new Date(conv.created_at).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+            return (
+              existing ?? {
+                id: tid,
+                title: conv.title || `Conversation #${conv.id}`,
+                createdAt: timeLabel,
+                updatedAt: timeLabel,
+                messages: [],
+              }
+            )
+          })
+          return [...drafts, ...savedThreads]
+        })
+      }
+
       // Sync connector card statuses with real saved backend data sources
       const sqlDialects = new Set(['mysql', 'postgresql', 'sqlite', 'mssql', 'oracle'])
       const hasMcp = sources.some((s) => s.database_type === 'zoho_mcp')
@@ -791,30 +820,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (conversationId: number) => {
       const msgs = await apiRef.current.listConversationMessages(conversationId)
       const threadId = `backend-conv-${conversationId}`
-      backendThreadMapRef.current[threadId] = conversationId
-      const existing = threads.find((t) => t.id === threadId)
+      const convMeta = backendConversations.find((c) => c.id === conversationId)
+      const dsId = convMeta?.data_source_id ?? activeDataSourceId ?? 0
+      backendThreadMapRef.current[`${threadId}:${dsId}`] = conversationId
+      if (convMeta?.data_source_id && convMeta.data_source_id !== activeDataSourceId) {
+        setActiveDataSourceId(convMeta.data_source_id)
+      }
       const mapped: ChatMessage[] = msgs.map((m) => ({
         id: `bmsg-${m.id}`,
         role: m.role === 'user' ? 'user' : 'assistant',
         content: m.content,
         timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       }))
-      if (!existing) {
-        const convMeta = backendConversations.find((c) => c.id === conversationId)
-        setThreads((prev) => [
+      setThreads((prev) => {
+        const exists = prev.some((t) => t.id === threadId)
+        if (exists) {
+          return prev.map((t) => (t.id === threadId ? { ...t, messages: mapped } : t))
+        }
+        const timeLabel = convMeta
+          ? new Date(convMeta.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : ''
+        return [
           {
             id: threadId,
             title: convMeta?.title || `Conversation #${conversationId}`,
-            createdAt: convMeta ? new Date(convMeta.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
-            updatedAt: '',
+            createdAt: timeLabel,
+            updatedAt: timeLabel,
             messages: mapped,
           },
           ...prev,
-        ])
-      }
+        ]
+      })
       setActiveThreadId(threadId)
     },
-    [threads, backendConversations]
+    [backendConversations, activeDataSourceId]
   )
 
   const createNewThread = useCallback(() => {
@@ -841,6 +880,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteThread = useCallback(
     (id: string) => {
+      if (!company.demoMode && id.startsWith('backend-conv-')) {
+        const convId = Number(id.replace('backend-conv-', ''))
+        if (Number.isFinite(convId)) {
+          void apiRef.current
+            .deleteConversation(convId)
+            .then(() => {
+              setBackendConversations((prev) => prev.filter((c) => c.id !== convId))
+            })
+            .catch(() => {
+              showToast(`Failed to delete conversation #${convId}`)
+            })
+        }
+      }
       setThreads((prev) => {
         const remaining = prev.filter((t) => t.id !== id)
         if (remaining.length === 0) {
@@ -854,7 +906,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return remaining
       })
     },
-    [activeThreadId]
+    [activeThreadId, company.demoMode, showToast]
   )
 
   const sendQuestion = useCallback(
@@ -904,6 +956,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         if (result.backendConversationId) {
           backendThreadMapRef.current[convMapKey] = result.backendConversationId
+          if (!company.demoMode) {
+            void apiRef.current.listConversations().then(setBackendConversations).catch(() => {})
+          }
         }
 
         const assistantMsg: ChatMessage = {

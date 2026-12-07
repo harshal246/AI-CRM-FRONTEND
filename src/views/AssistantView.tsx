@@ -3,7 +3,25 @@ import { ChatPanel } from '../components/ChatPanel'
 import { useApp } from '../context/AppContext'
 
 export function AssistantView() {
-  const { threads, activeThreadId, setActiveThreadId, createNewThread, deleteThread } = useApp()
+  const {
+    threads,
+    activeThreadId,
+    setActiveThreadId,
+    createNewThread,
+    deleteThread,
+    loadBackendConversationMessages,
+  } = useApp()
+
+  const handleSelectThread = (threadId: string, hasMessages: boolean) => {
+    if (threadId.startsWith('backend-conv-') && !hasMessages) {
+      const convId = Number(threadId.replace('backend-conv-', ''))
+      if (Number.isFinite(convId)) {
+        void loadBackendConversationMessages(convId)
+        return
+      }
+    }
+    setActiveThreadId(threadId)
+  }
 
   return (
     <div className="ai-layout">
@@ -21,11 +39,11 @@ export function AssistantView() {
             <div
               key={t.id}
               className={`thread-item ${t.id === activeThreadId ? 'active' : ''}`}
-              onClick={() => setActiveThreadId(t.id)}
+              onClick={() => handleSelectThread(t.id, t.messages.length > 0)}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') setActiveThreadId(t.id)
+                if (e.key === 'Enter' || e.key === ' ') handleSelectThread(t.id, t.messages.length > 0)
               }}
             >
               <div style={{ minWidth: 0 }}>
