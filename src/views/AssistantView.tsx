@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, MessageSquarePlus, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { MessageSquarePlus, Trash2 } from 'lucide-react'
 import { ChatPanel } from '../components/ChatPanel'
 import { useApp } from '../context/AppContext'
 
-const HISTORY_PAGE_SIZE = 10
+const HISTORY_BATCH_SIZE = 15
 
 export function AssistantView() {
   const {
@@ -15,17 +15,15 @@ export function AssistantView() {
     loadBackendConversationMessages,
   } = useApp()
 
-  const [page, setPage] = useState(1)
-  const totalPages = Math.max(1, Math.ceil(threads.length / HISTORY_PAGE_SIZE))
+  const [visibleCount, setVisibleCount] = useState(HISTORY_BATCH_SIZE)
+  const visibleThreads = threads.slice(0, visibleCount)
 
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages)
-  }, [page, totalPages])
-
-  const paginatedThreads = threads.slice(
-    (page - 1) * HISTORY_PAGE_SIZE,
-    page * HISTORY_PAGE_SIZE
-  )
+  const handleHistoryScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget
+    if (visibleCount < threads.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 24) {
+      setVisibleCount((c) => Math.min(threads.length, c + HISTORY_BATCH_SIZE))
+    }
+  }
 
   const handleSelectThread = (threadId: string, hasMessages: boolean) => {
     if (threadId.startsWith('backend-conv-') && !hasMessages) {
@@ -46,18 +44,15 @@ export function AssistantView() {
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            onClick={() => {
-              createNewThread()
-              setPage(1)
-            }}
+            onClick={createNewThread}
           >
             <MessageSquarePlus size={13} />
             New
           </button>
         </div>
 
-        <div className="thread-list" style={{ flex: 1 }}>
-          {paginatedThreads.map((t) => (
+        <div className="thread-list" style={{ flex: 1 }} onScroll={handleHistoryScroll}>
+          {visibleThreads.map((t) => (
             <div
               key={t.id}
               className={`thread-item ${t.id === activeThreadId ? 'active' : ''}`}
@@ -97,42 +92,6 @@ export function AssistantView() {
             </div>
           ))}
         </div>
-
-        {totalPages > 1 && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 6,
-              paddingTop: 10,
-              marginTop: 8,
-              borderTop: '1px solid var(--line)',
-            }}
-          >
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              <ChevronLeft size={12} />
-              Prev
-            </button>
-            <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-              {page} / {totalPages}
-            </span>
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            >
-              Next
-              <ChevronRight size={12} />
-            </button>
-          </div>
-        )}
       </aside>
 
       <ChatPanel />
