@@ -1,9 +1,8 @@
 import { Moon, Sun } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import type { DeploymentMode } from '../types/crm'
 
 export function SettingsView() {
-  const { user, roles, company, updateCompanyConfig, theme, toggleTheme, showToast } = useApp()
+  const { user, roles, company, updateCompanyConfig, theme, toggleTheme } = useApp()
 
   return (
     <div className="grid-2">
@@ -64,29 +63,6 @@ export function SettingsView() {
               onChange={(e) => updateCompanyConfig({ apiBaseUrl: e.target.value })}
             />
           </label>
-          <label className="field-label">
-            Topology
-            <select
-              className="input"
-              value={company.deploymentMode}
-              onChange={(e) => updateCompanyConfig({ deploymentMode: e.target.value as DeploymentMode })}
-            >
-              <option value="on-premises">On-Premises</option>
-              <option value="customer-cloud">Customer Cloud</option>
-              <option value="split-ai-server">Split App &amp; AI Servers</option>
-            </select>
-          </label>
-          <div className="setting-row">
-            <span>Sandbox Mode</span>
-            <input
-              type="checkbox"
-              checked={company.demoMode}
-              onChange={(e) => {
-                updateCompanyConfig({ demoMode: e.target.checked })
-                showToast(e.target.checked ? 'Sandbox enabled' : 'Live API mode')
-              }}
-            />
-          </div>
         </div>
       </section>
     </div>
