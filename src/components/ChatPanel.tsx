@@ -29,6 +29,7 @@ export function ChatPanel() {
     sendQuestion,
     company,
     backendHealth,
+    activeLlmConfig,
     backendDataSources,
     activeDataSourceId,
     setActiveDataSourceId,
@@ -129,7 +130,7 @@ export function ChatPanel() {
           <div className="chat-composer-meta">
             <span className="chip" title="Active LLM Model">
               <Cpu size={12} />
-              {backendHealth?.ollama?.configured_model || company.ollamaModel} ·{' '}
+              {activeLlmConfig?.active_model || backendHealth?.ollama?.configured_model || company.ollamaModel} ·{' '}
               {company.demoMode ? 'Sandbox' : 'Live'}
             </span>
             {!company.demoMode && backendDataSources.length > 0 && (
