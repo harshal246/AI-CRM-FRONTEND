@@ -88,7 +88,7 @@ interface AppContextValue {
   llmAdvisorLoading: boolean
   showFirstLoginAdvisor: boolean
   dismissFirstLoginAdvisor: () => void
-  runLlmAdvisorCheck: (openModal?: boolean) => Promise<void>
+  runLlmAdvisorCheck: (openModal?: boolean, force?: boolean) => Promise<void>
   ollamaPullProgress: OllamaPullProgress | null
   pullLocalModel: (tag: string, activateAfterPull?: boolean) => Promise<void>
   switchActiveLlm: (provider: 'ollama' | 'openai_compatible' | 'gemini', ollamaModel?: string) => Promise<void>
@@ -417,7 +417,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const runLlmAdvisorCheck = useCallback(
-    async (openModal = false) => {
+    async (openModal = false, force = false) => {
       if (company.demoMode) return
       setLlmAdvisorLoading(true)
       if (openModal) {
@@ -447,9 +447,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // ignore WebGL probe failure
         }
 
-        const res = await apiRef.current.runLlmAdvisor(
-          gpuNameHint ? { gpuNameHint } : undefined
-        )
+        const res = await apiRef.current.runLlmAdvisor({
+          ...(gpuNameHint ? { gpuNameHint } : {}),
+          force,
+        })
         setLlmAdvisor(res)
         setHardwareProfile({
           source: 'fastapi_backend',
@@ -583,9 +584,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!user || company.demoMode || authSource !== 'fastapi') return
-    const key = `crm_ai_llm_onboarded_${user.id}`
-    if (!localStorage.getItem(key)) {
-      void runLlmAdvisorCheck(true)
+    let cancelled = false
+    const syncHardwareFromDb = async () => {
+      try {
+        const saved = await apiRef.current.getSavedLlmAdvisor()
+        if (cancelled) return
+        if (saved.already_detected) {
+          setLlmAdvisor(saved)
+          setHardwareProfile({
+            source: 'fastapi_backend',
+            cpuModel: saved.hardware.cpu_model,
+            cpuCores: saved.hardware.cpu_cores,
+            systemRamGb: saved.hardware.system_ram_gb,
+            freeRamGb: saved.hardware.free_ram_gb,
+            gpuName: saved.hardware.gpu_name,
+            vramGb: saved.hardware.vram_gb,
+            diskFreeGb: saved.hardware.disk_free_gb,
+            platform: saved.hardware.platform,
+          })
+          setHardwarePermission('granted')
+          localStorage.setItem(`crm_ai_llm_onboarded_${user.id}`, '1')
+          return
+        }
+      } catch {
+        // Fall through to first-time detection if saved fetch fails
+      }
+      if (!cancelled) {
+        const key = `crm_ai_llm_onboarded_${user.id}`
+        if (!localStorage.getItem(key)) {
+          void runLlmAdvisorCheck(true, false)
+        }
+      }
+    }
+    void syncHardwareFromDb()
+    return () => {
+      cancelled = true
     }
   }, [user?.id, company.demoMode, authSource, runLlmAdvisorCheck])
 

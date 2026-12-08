@@ -347,7 +347,7 @@ export function HardwareModelsView() {
                 type="button"
                 className="btn btn-sm"
                 disabled={llmAdvisorLoading}
-                onClick={() => void runLlmAdvisorCheck(false)}
+                onClick={() => void runLlmAdvisorCheck(false, true)}
               >
                 <RefreshCw size={12} />
                 {llmAdvisorLoading ? 'Analyzing…' : 'Scan & Ask Gemini'}

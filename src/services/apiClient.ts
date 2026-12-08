@@ -796,7 +796,17 @@ export class BackendApiClient {
     }
   }
 
-  async runLlmAdvisor(hints?: { gpuNameHint?: string; vramGbHint?: number }): Promise<LlmAdvisorResponse> {
+  async getSavedLlmAdvisor(): Promise<
+    { already_detected: false } | ({ already_detected: true } & LlmAdvisorResponse)
+  > {
+    return this.request('/system/llm-advisor')
+  }
+
+  async runLlmAdvisor(hints?: {
+    gpuNameHint?: string
+    vramGbHint?: number
+    force?: boolean
+  }): Promise<LlmAdvisorResponse> {
     return this.request<LlmAdvisorResponse>(
       '/system/llm-advisor',
       {
@@ -804,6 +814,7 @@ export class BackendApiClient {
         body: JSON.stringify({
           gpu_name_hint: hints?.gpuNameHint ?? null,
           vram_gb_hint: hints?.vramGbHint ?? null,
+          force: hints?.force ?? false,
         }),
       },
       30000
