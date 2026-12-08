@@ -62,6 +62,7 @@ interface AppContextValue {
   authSource: 'fastapi' | 'sandbox'
   login: (email: string, password: string) => Promise<void>
   signup: (fullName: string, email: string, password: string) => Promise<void>
+  startGoogleLogin: () => Promise<void>
   loginAsDemoRole: (roleId: RoleId) => Promise<void>
   switchDemoRole: (roleId: RoleId) => Promise<void>
   logout: () => void
@@ -297,6 +298,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAuthSource(res.source)
     setActiveNav('connect')
     showToast(`Welcome, ${res.user.name}`)
+  }, [showToast])
+
+  const startGoogleLogin = useCallback(async () => {
+    if (company.demoMode) {
+      showToast('Switch off Sandbox Mode in Settings to use Google Sign-In')
+      return
+    }
+    const res = await apiRef.current.startGoogleAuth()
+    window.location.assign(res.authorize_url)
+  }, [company.demoMode, showToast])
+
+  useEffect(() => {
+    const hash = window.location.hash
+    if (!hash || (!hash.includes('google_token=') && !hash.includes('google_error='))) return
+    const params = new URLSearchParams(hash.slice(1))
+    const gErr = params.get('google_error')
+    if (gErr) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+      showToast(`Google sign-in failed: ${gErr}`)
+      return
+    }
+    const gToken = params.get('google_token')
+    if (gToken) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+      apiRef.current.setToken(gToken)
+      localStorage.setItem(AUTH_TOKEN_KEY, gToken)
+      void apiRef.current
+        .getMe()
+        .then((me) => {
+          localStorage.setItem(AUTH_USER_KEY, JSON.stringify(me))
+          setUser(me)
+          setAuthSource('fastapi')
+          setActiveNav('overview')
+          showToast(`Signed in as ${me.name}`)
+        })
+        .catch((err) => {
+          localStorage.removeItem(AUTH_TOKEN_KEY)
+          localStorage.removeItem(AUTH_USER_KEY)
+          apiRef.current.setToken(null)
+          showToast(err instanceof Error ? err.message : 'Google sign-in failed')
+        })
+    }
   }, [showToast])
 
   const loginAsDemoRole = useCallback(async (roleId: RoleId) => {
@@ -1163,6 +1206,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       authSource,
       login,
       signup,
+      startGoogleLogin,
       loginAsDemoRole,
       switchDemoRole,
       logout,
@@ -1245,6 +1289,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       authSource,
       login,
       signup,
+      startGoogleLogin,
       loginAsDemoRole,
       switchDemoRole,
       logout,

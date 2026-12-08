@@ -253,6 +253,12 @@ export class BackendApiClient {
     return this.mapBackendUser(u)
   }
 
+  async startGoogleAuth(): Promise<{ authorize_url: string }> {
+    return await this.request<{ authorize_url: string }>('/auth/google/start', {
+      method: 'GET',
+    })
+  }
+
   // ── Chat & Conversations (/chat, /conversations) ───────────────────────────
   async askAi(params: {
     question: string
