@@ -28,7 +28,6 @@ export function ConnectCrmView() {
     company,
     updateCompanyConfig,
     setActiveNav,
-    backendHealth,
     backendDataSources,
     activeDataSourceId,
     setActiveDataSourceId,
@@ -830,34 +829,14 @@ export function ConnectCrmView() {
 
         <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="card-head">
-            <h2 className="card-title">Instance Topology &amp; Saved Sources</h2>
+            <h2 className="card-title">Saved Data Sources</h2>
             <button type="button" className="btn btn-sm" onClick={() => void refreshBackendState()} disabled={busy}>
               <RefreshCw size={12} />
               Refresh
             </button>
           </div>
 
-          <div>
-            <div className="setting-row">
-              <span>FastAPI Backend</span>
-              <code className="chip">{company.apiBaseUrl}</code>
-            </div>
-            <div className="setting-row">
-              <span>System Database</span>
-              <span className={`chip ${backendHealth?.internal_db === 'connected' ? 'ok' : 'err'}`}>
-                {backendHealth ? `PostgreSQL (${backendHealth.internal_db})` : company.demoMode ? 'Sandbox' : 'Checking…'}
-              </span>
-            </div>
-            <div className="setting-row">
-              <span>LLM Provider</span>
-              <span className={`chip ${backendHealth?.ollama?.reachable ? 'accent' : ''}`}>
-                {backendHealth?.ollama?.configured_model || company.ollamaModel}
-              </span>
-            </div>
-            <div className="setting-row">
-              <span>Mode</span>
-              <span className="chip">{company.demoMode ? 'Sandbox Mode' : 'Live FastAPI'}</span>
-            </div>
+          <div style={{ marginTop: 4 }}>
           </div>
 
           {!company.demoMode && (
