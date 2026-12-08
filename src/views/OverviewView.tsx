@@ -2,10 +2,58 @@ import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowRight, Calendar, DollarSign, Mail, MapPin, MoreVertical } from 'lucide-react'
 import { BarChart, RadialTickGauge } from '../components/Charts'
+import { ConnectorLogo } from '../components/ConnectorLogo'
 import { useApp } from '../context/AppContext'
 import { computeOrderRevenueAmount } from '../services/queryEngine'
 import { canAccessTable, maskEmailValue, shouldMaskPii } from '../services/rbac'
-import type { Deal } from '../types/crm'
+import type { CrmIntegrationProvider, Deal } from '../types/crm'
+
+function mapDbTypeToProvider(dbType?: string): CrmIntegrationProvider {
+  const t = (dbType || '').toLowerCase()
+  if (t.includes('salesforce')) return 'salesforce'
+  if (t.includes('hubspot')) return 'hubspot'
+  if (t.includes('zoho_mcp')) return 'zoho_mcp'
+  if (t.includes('zoho')) return 'zoho_crm'
+  if (t.includes('pipedrive')) return 'pipedrive'
+  return 'database'
+}
+
+function getQuickPromptsForSource(dbType?: string): string[] {
+  const t = (dbType || '').toLowerCase()
+  if (t.includes('salesforce')) {
+    return [
+      'Show open opportunities grouped by stage',
+      'List top 10 accounts by annual revenue',
+      'Which leads were created most recently?',
+    ]
+  }
+  if (t.includes('hubspot')) {
+    return [
+      'Summarize open deals in the pipeline',
+      'List recent contacts and associated companies',
+      'Show deals expected to close this month',
+    ]
+  }
+  if (t.includes('zoho')) {
+    return [
+      'Show open deals by stage',
+      'List recent leads and their status',
+      'Summarize contacts added recently',
+    ]
+  }
+  if (t.includes('pipedrive')) {
+    return [
+      'Show open deals in the pipeline',
+      'List top organizations by deal value',
+      'Which activities are due soon?',
+    ]
+  }
+  return [
+    'Summarize key metrics from the connected source',
+    'List the top 10 records by value',
+    'Show recent activity across main tables',
+  ]
+}
 
 const STAGES: Array<{ key: Deal['stage']; label: string }> = [
   { key: 'Qualified', label: 'Qualified' },
@@ -28,8 +76,11 @@ export function OverviewView() {
     activeDataSourceId,
     setActiveDataSourceId,
     backendTables,
+    backendGlossary,
     backendConversations,
     loadBackendConversationMessages,
+    loadBackendTableDetail,
+    sendQuestion,
     deleteThread,
   } = useApp()
   const [selectedDealId, setSelectedDealId] = useState<number>(db.deals[0]?.id ?? 1)
@@ -62,12 +113,10 @@ export function OverviewView() {
             </div>
 
             <div className="hero-stat-card">
-              <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>Enabled Tables / Tools</div>
-              <div className="hero-stat-num">
-                {enabledTables} <span style={{ fontSize: 14, color: 'var(--muted)' }}>/ {backendTables.length}</span>
-              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>Discovered Tools / Tables</div>
+              <div className="hero-stat-num">{backendTables.length}</div>
               <div className="hero-stat-sub">
-                <span>Discovered on active source</span>
+                <span>{enabledTables} active on current source</span>
               </div>
             </div>
 
@@ -192,6 +241,189 @@ export function OverviewView() {
               )}
             </section>
           </div>
+
+          {activeDs ? (
+            <div className="grid-2" style={{ marginTop: 18 }}>
+              <section className="card">
+                <div className="card-head">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <ConnectorLogo provider={mapDbTypeToProvider(activeDs.database_type)} size={30} />
+                    <div style={{ minWidth: 0 }}>
+                      <h2 className="card-title" style={{ margin: 0 }}>
+                        {activeDs.name}
+                      </h2>
+                      <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                        {activeDs.database_type.toUpperCase()} · {backendTables.length} discovered
+                      </div>
+                    </div>
+                  </div>
+                  <button type="button" className="btn btn-sm" onClick={() => setActiveNav('schema')}>
+                    View Schema →
+                  </button>
+                </div>
+
+                {backendTables.length === 0 ? (
+                  <div style={{ color: 'var(--muted)', fontSize: 13 }}>
+                    No tools or tables discovered on this source yet.{' '}
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ marginLeft: 6 }}
+                      onClick={() => setActiveNav('connect')}
+                    >
+                      Manage Connection
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {backendTables.slice(0, 8).map((t) => {
+                      const desc = t.business_description || t.technical_description || 'Ready for AI queries'
+                      return (
+                        <div key={t.id} className="setting-row">
+                          <div style={{ minWidth: 0, flex: 1, paddingRight: 10 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <strong style={{ fontSize: 13 }}>{t.table_name}</strong>
+                              <span className="pill" style={{ fontSize: 10.5 }}>
+                                {t.table_type === 'mcp_tool' ? 'MCP Tool' : t.table_type}
+                              </span>
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 11.5,
+                                color: 'var(--muted)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                marginTop: 2,
+                              }}
+                            >
+                              {desc}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{ flexShrink: 0 }}
+                            onClick={async () => {
+                              await loadBackendTableDetail(t.id)
+                              setActiveNav('schema')
+                            }}
+                          >
+                            Inspect
+                          </button>
+                        </div>
+                      )
+                    })}
+                    {backendTables.length > 8 && (
+                      <div style={{ fontSize: 12, color: 'var(--muted)', paddingTop: 4 }}>
+                        + {backendTables.length - 8} more available in <strong>Schema Explorer</strong>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+
+              <section className="card">
+                <div className="card-head">
+                  <h2 className="card-title">Quick Ask &amp; Business Context</h2>
+                  <button type="button" className="btn btn-sm" onClick={() => setActiveNav('assistant')}>
+                    Ask AI →
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {getQuickPromptsForSource(activeDs.database_type).map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      className="setting-row"
+                      style={{ textAlign: 'left', cursor: 'pointer', width: '100%' }}
+                      onClick={() => {
+                        setActiveNav('assistant')
+                        void sendQuestion(prompt)
+                      }}
+                    >
+                      <span style={{ fontSize: 13, fontWeight: 500 }}>{prompt}</span>
+                      <ArrowRight size={14} style={{ color: 'var(--muted)', flexShrink: 0 }} />
+                    </button>
+                  ))}
+                </div>
+
+                <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      marginBottom: 8,
+                    }}
+                  >
+                    <strong style={{ fontSize: 12.5 }}>Business Glossary</strong>
+                    <span className="pill" style={{ fontSize: 11 }}>
+                      {backendGlossary.length} {backendGlossary.length === 1 ? 'term' : 'terms'}
+                    </span>
+                  </div>
+                  {backendGlossary.length === 0 ? (
+                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      Add domain terms in <strong>Schema Explorer</strong> to help the AI interpret your CRM fields.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {backendGlossary.slice(0, 4).map((g) => (
+                        <div key={g.id} style={{ fontSize: 12.5, display: 'flex', gap: 8 }}>
+                          <strong style={{ flexShrink: 0 }}>{g.term}:</strong>
+                          <span
+                            style={{
+                              color: 'var(--muted)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {g.description}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            </div>
+          ) : (
+            <section className="card" style={{ marginTop: 18 }}>
+              <div className="card-head">
+                <h2 className="card-title">Connect a CRM or MCP Source</h2>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => setActiveNav('connect')}>
+                  Open Integrations →
+                </button>
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 14 }}>
+                Connect an MCP integration or SQL database to populate live tools, schema metadata, and AI insights here.
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                {(
+                  [
+                    { provider: 'zoho_mcp', label: 'Zoho MCP' },
+                    { provider: 'salesforce', label: 'Salesforce' },
+                    { provider: 'hubspot', label: 'HubSpot' },
+                    { provider: 'pipedrive', label: 'Pipedrive' },
+                    { provider: 'database', label: 'Custom SQL' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.provider}
+                    type="button"
+                    className="setting-row"
+                    style={{ gap: 10, cursor: 'pointer', padding: '10px 14px' }}
+                    onClick={() => setActiveNav('connect')}
+                  >
+                    <ConnectorLogo provider={item.provider} size={24} />
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </div>
     )
