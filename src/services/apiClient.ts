@@ -98,7 +98,10 @@ export class BackendApiClient {
     timeoutMs = 15000
   ): Promise<T> {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    const timer = setTimeout(
+      () => controller.abort(new Error(`Request to ${path} timed out after ${Math.round(timeoutMs / 1000)}s`)),
+      timeoutMs
+    )
 
     try {
       const headers = new Headers(init.headers)
@@ -298,7 +301,7 @@ export class BackendApiClient {
               : {}),
           }),
         },
-        120000
+        300000
       )
 
       const execOk = data.execution_status === 'success' || data.execution_status === 'succeeded'
@@ -830,19 +833,27 @@ export class BackendApiClient {
   async discoverLocalLlmModels(
     payload: LocalLlmCredentialsPayload
   ): Promise<LocalLlmDiscoverResponse> {
-    return this.request('/system/local-llm/discover', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
+    return this.request(
+      '/system/local-llm/discover',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      30000
+    )
   }
 
   async connectLocalLlm(
     payload: LocalLlmCredentialsPayload & { model: string }
   ): Promise<{ active_llm: ActiveLlmConfig }> {
-    return this.request('/system/local-llm/connect', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
+    return this.request(
+      '/system/local-llm/connect',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      30000
+    )
   }
 
   async disconnectLocalLlm(): Promise<{ active_llm: ActiveLlmConfig }> {
