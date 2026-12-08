@@ -95,13 +95,15 @@ export class BackendApiClient {
   private async request<T>(
     path: string,
     init: RequestInit = {},
-    timeoutMs = 15000
+    timeoutMs: number | null = 15000
   ): Promise<T> {
-    const controller = new AbortController()
-    const timer = setTimeout(
-      () => controller.abort(new Error(`Request to ${path} timed out after ${Math.round(timeoutMs / 1000)}s`)),
-      timeoutMs
-    )
+    const controller = timeoutMs && timeoutMs > 0 ? new AbortController() : null
+    const timer = controller
+      ? setTimeout(
+          () => controller.abort(new Error(`Request to ${path} timed out after ${Math.round(timeoutMs! / 1000)}s`)),
+          timeoutMs!
+        )
+      : null
 
     try {
       const headers = new Headers(init.headers)
@@ -115,7 +117,7 @@ export class BackendApiClient {
       const res = await fetch(`${this.baseUrl}${path}`, {
         ...init,
         headers,
-        signal: controller.signal,
+        ...(controller ? { signal: controller.signal } : {}),
       })
 
       if (!res.ok) {
@@ -149,7 +151,7 @@ export class BackendApiClient {
 
       return (await res.json()) as T
     } finally {
-      clearTimeout(timer)
+      if (timer !== null) clearTimeout(timer)
     }
   }
 
@@ -301,7 +303,7 @@ export class BackendApiClient {
               : {}),
           }),
         },
-        300000
+        null
       )
 
       const execOk = data.execution_status === 'success' || data.execution_status === 'succeeded'
