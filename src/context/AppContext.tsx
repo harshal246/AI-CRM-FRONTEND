@@ -422,7 +422,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             if (dbg) {
               const renderer = (gl as WebGLRenderingContext).getParameter(dbg.UNMASKED_RENDERER_WEBGL)
               if (typeof renderer === 'string' && renderer.trim()) {
-                gpuNameHint = renderer.trim()
+                const cleaned = renderer
+                  .replace(/^ANGLE\s*\([^,]+,\s*/i, '')
+                  .replace(/\s*\(0x[0-9a-f]+\).*$/i, '')
+                  .replace(/\s*Direct3D\d+.*$/i, '')
+                  .replace(/\)\s*$/, '')
+                  .trim()
+                gpuNameHint = cleaned || renderer.trim()
               }
             }
           }
