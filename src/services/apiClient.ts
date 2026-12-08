@@ -1,4 +1,5 @@
 import type {
+  ActiveLlmConfig,
   AiQueryResult,
   BackendColumn,
   BackendConversation,
@@ -21,7 +22,10 @@ import type {
   HardwareProfile,
   HubSpotDefaultsResponse,
   HubSpotMcpStartAuthPayload,
+  InstalledOllamaModel,
+  LlmAdvisorResponse,
   McpToolInfo,
+  OllamaPullProgress,
   RevenueRule,
   RoleDefinition,
   SchemaTable,
@@ -742,7 +746,119 @@ export class BackendApiClient {
     if (!consent) {
       throw new Error('Explicit user permission is required before checking backend hardware.')
     }
-    return EMPTY_MANUAL_HARDWARE
+    if (this.demoMode) {
+      return EMPTY_MANUAL_HARDWARE
+    }
+    const raw = await this.request<LlmAdvisorResponse['hardware']>('/system/hardware')
+    return {
+      source: 'fastapi_backend',
+      cpuModel: raw.cpu_model ?? null,
+      cpuCores: raw.cpu_cores ?? null,
+      systemRamGb: raw.system_ram_gb ?? null,
+      freeRamGb: raw.free_ram_gb ?? null,
+      gpuName: raw.gpu_name ?? null,
+      vramGb: raw.vram_gb ?? null,
+      diskFreeGb: raw.disk_free_gb ?? null,
+      platform: raw.platform ?? null,
+    }
+  }
+
+  async runLlmAdvisor(hints?: { gpuNameHint?: string; vramGbHint?: number }): Promise<LlmAdvisorResponse> {
+    return this.request<LlmAdvisorResponse>(
+      '/system/llm-advisor',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          gpu_name_hint: hints?.gpuNameHint ?? null,
+          vram_gb_hint: hints?.vramGbHint ?? null,
+        }),
+      },
+      30000
+    )
+  }
+
+  async getOllamaModels(): Promise<{
+    ollama_reachable: boolean
+    installed_models: InstalledOllamaModel[]
+    active_llm: ActiveLlmConfig
+  }> {
+    return this.request('/system/ollama/models')
+  }
+
+  async updateActiveLlmConfig(payload: {
+    provider?: 'ollama' | 'gemini'
+    ollama_model?: string
+  }): Promise<{ active_llm: ActiveLlmConfig }> {
+    return this.request('/system/llm-config', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async pullOllamaModel(
+    model: string,
+    onProgress: (progress: OllamaPullProgress) => void
+  ): Promise<void> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (this.token) {
+      headers.Authorization = `Bearer ${this.token}`
+    }
+    const res = await fetch(`${this.baseUrl}/system/ollama/pull`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ model }),
+    })
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '')
+      throw new Error(txt || `Pull failed with HTTP ${res.status}`)
+    }
+    if (!res.body) {
+      throw new Error('Streaming response body unavailable')
+    }
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) {
+        const trimmed = line.trim()
+        if (!trimmed) continue
+        try {
+          const parsed = JSON.parse(trimmed) as {
+            status?: string
+            completed?: number
+            total?: number
+            error?: string
+          }
+          if (parsed.error) {
+            onProgress({ model, status: 'error', error: parsed.error })
+            throw new Error(parsed.error)
+          }
+          const percent =
+            parsed.total && parsed.total > 0 && parsed.completed !== undefined
+              ? Math.min(100, Math.round((parsed.completed / parsed.total) * 100))
+              : undefined
+          const isDone = parsed.status === 'success'
+          onProgress({
+            model,
+            status: parsed.status ?? 'downloading',
+            completed: parsed.completed,
+            total: parsed.total,
+            percent,
+            done: isDone,
+          })
+        } catch (err) {
+          if (err instanceof Error && !err.message.includes('JSON')) {
+            throw err
+          }
+        }
+      }
+    }
   }
 }
 

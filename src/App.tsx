@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { FirstLoginLlmModal } from './components/FirstLoginLlmModal'
 import { LoginView } from './components/LoginView'
 import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
@@ -90,6 +91,8 @@ function WorkspaceShell() {
           </AnimatePresence>
         </main>
       </div>
+
+      <FirstLoginLlmModal />
 
       <AnimatePresence>
         {toastMessage && (

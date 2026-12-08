@@ -477,6 +477,68 @@ export interface WorkloadAssessment {
   suggestedModel: string
 }
 
+export interface InstalledOllamaModel {
+  name: string
+  size_gb: number | null
+  modified_at?: string | null
+}
+
+export interface ActiveLlmConfig {
+  provider: 'ollama' | 'gemini'
+  ollama_model: string
+  gemini_model: string
+  active_model: string
+}
+
+export interface GeminiLlmAlternative {
+  tag: string
+  display_name: string
+  params: string
+  download_gb: number
+  fit: ModelFitStatus
+  reason: string
+}
+
+export interface GeminiLlmRecommendation {
+  recommended_tag: string
+  display_name: string
+  params: string
+  download_gb: number
+  fit: ModelFitStatus
+  speed_estimate: string
+  reason: string
+  alternatives: GeminiLlmAlternative[]
+  advised_by: 'gemini' | 'heuristic'
+}
+
+export interface LlmAdvisorResponse {
+  hardware: {
+    source: HardwareSource
+    cpu_model: string | null
+    cpu_cores: number | null
+    system_ram_gb: number | null
+    free_ram_gb: number | null
+    gpu_name: string | null
+    vram_gb: number | null
+    disk_free_gb: number | null
+    platform: string | null
+  }
+  ollama_reachable: boolean
+  installed_models: InstalledOllamaModel[]
+  active_llm: ActiveLlmConfig
+  recommendation: GeminiLlmRecommendation
+}
+
+export interface OllamaPullProgress {
+  model: string
+  status: string
+  completed?: number
+  total?: number
+  percent?: number
+  error?: string
+  done?: boolean
+}
+
 export type NavSection =
   | 'overview'
   | 'assistant'

@@ -38,8 +38,10 @@ import type {
   HardwarePermissionState,
   HardwareProfile,
   HubSpotMcpStartAuthPayload,
+  LlmAdvisorResponse,
   McpToolInfo,
   NavSection,
+  OllamaPullProgress,
   Permission,
   RevenueRule,
   RoleDefinition,
@@ -78,6 +80,14 @@ interface AppContextValue {
   resetHardwarePermission: () => void
   hardwareProfile: HardwareProfile
   updateHardwareProfile: (partial: Partial<HardwareProfile>) => void
+  llmAdvisor: LlmAdvisorResponse | null
+  llmAdvisorLoading: boolean
+  showFirstLoginAdvisor: boolean
+  dismissFirstLoginAdvisor: () => void
+  runLlmAdvisorCheck: (openModal?: boolean) => Promise<void>
+  ollamaPullProgress: OllamaPullProgress | null
+  pullLocalModel: (tag: string, activateAfterPull?: boolean) => Promise<void>
+  switchActiveLlm: (provider: 'ollama' | 'gemini', ollamaModel?: string) => Promise<void>
 
   // Read-Only CRM Data
   db: CrmDatabase
@@ -236,6 +246,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [hardwarePermission, setHardwarePermission] = useState<HardwarePermissionState>('prompt')
   const [hardwareScanning, setHardwareScanning] = useState<boolean>(false)
   const [hardwareProfile, setHardwareProfile] = useState<HardwareProfile>(EMPTY_MANUAL_HARDWARE)
+  const [llmAdvisor, setLlmAdvisor] = useState<LlmAdvisorResponse | null>(null)
+  const [llmAdvisorLoading, setLlmAdvisorLoading] = useState<boolean>(false)
+  const [showFirstLoginAdvisor, setShowFirstLoginAdvisor] = useState<boolean>(false)
+  const [ollamaPullProgress, setOllamaPullProgress] = useState<OllamaPullProgress | null>(null)
 
   const [backendHealth, setBackendHealth] = useState<BackendHealthResponse | null>(null)
   const [backendDataSources, setBackendDataSources] = useState<BackendDataSource[]>([])
@@ -391,6 +405,131 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setHardwarePermission('prompt')
   }, [])
 
+  const runLlmAdvisorCheck = useCallback(
+    async (openModal = false) => {
+      if (company.demoMode) return
+      setLlmAdvisorLoading(true)
+      try {
+        let gpuNameHint: string | undefined
+        try {
+          const canvas = document.createElement('canvas')
+          const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl')
+          if (gl && 'getExtension' in gl) {
+            const dbg = (gl as WebGLRenderingContext).getExtension('WEBGL_debug_renderer_info')
+            if (dbg) {
+              const renderer = (gl as WebGLRenderingContext).getParameter(dbg.UNMASKED_RENDERER_WEBGL)
+              if (typeof renderer === 'string' && renderer.trim()) {
+                gpuNameHint = renderer.trim()
+              }
+            }
+          }
+        } catch {
+          // ignore WebGL probe failure
+        }
+
+        const res = await apiRef.current.runLlmAdvisor(
+          gpuNameHint ? { gpuNameHint } : undefined
+        )
+        setLlmAdvisor(res)
+        setHardwareProfile({
+          source: 'fastapi_backend',
+          cpuModel: res.hardware.cpu_model,
+          cpuCores: res.hardware.cpu_cores,
+          systemRamGb: res.hardware.system_ram_gb,
+          freeRamGb: res.hardware.free_ram_gb,
+          gpuName: res.hardware.gpu_name,
+          vramGb: res.hardware.vram_gb,
+          diskFreeGb: res.hardware.disk_free_gb,
+          platform: res.hardware.platform,
+        })
+        setHardwarePermission('granted')
+        if (res.active_llm?.ollama_model) {
+          setCompany((prev) => ({ ...prev, ollamaModel: res.active_llm.ollama_model }))
+        }
+        if (openModal) {
+          setShowFirstLoginAdvisor(true)
+        }
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Local LLM advisor check failed')
+      } finally {
+        setLlmAdvisorLoading(false)
+      }
+    },
+    [company.demoMode, showToast]
+  )
+
+  const dismissFirstLoginAdvisor = useCallback(() => {
+    if (user?.id) {
+      localStorage.setItem(`crm_ai_llm_onboarded_${user.id}`, '1')
+    }
+    setShowFirstLoginAdvisor(false)
+  }, [user?.id])
+
+  const switchActiveLlm = useCallback(
+    async (provider: 'ollama' | 'gemini', ollamaModel?: string) => {
+      const res = await apiRef.current.updateActiveLlmConfig({
+        provider,
+        ollama_model: ollamaModel,
+      })
+      setCompany((prev) => ({
+        ...prev,
+        ollamaModel: res.active_llm.ollama_model || prev.ollamaModel,
+      }))
+      setLlmAdvisor((prev) => (prev ? { ...prev, active_llm: res.active_llm } : prev))
+      await refreshBackendState()
+      showToast(
+        provider === 'ollama'
+          ? `Switched to local Ollama (${res.active_llm.ollama_model})`
+          : `Switched to Gemini (${res.active_llm.gemini_model})`
+      )
+    },
+    [showToast]
+  )
+
+  const pullLocalModel = useCallback(
+    async (tag: string, activateAfterPull = true) => {
+      setOllamaPullProgress({ model: tag, status: 'starting', percent: 0 })
+      try {
+        await apiRef.current.pullOllamaModel(tag, (prog) => {
+          setOllamaPullProgress(prog)
+        })
+        const refreshed = await apiRef.current.getOllamaModels()
+        setLlmAdvisor((prev) =>
+          prev
+            ? {
+                ...prev,
+                ollama_reachable: refreshed.ollama_reachable,
+                installed_models: refreshed.installed_models,
+                active_llm: refreshed.active_llm,
+              }
+            : prev
+        )
+        if (activateAfterPull) {
+          await switchActiveLlm('ollama', tag)
+          if (user?.id) {
+            localStorage.setItem(`crm_ai_llm_onboarded_${user.id}`, '1')
+          }
+          setShowFirstLoginAdvisor(false)
+        } else {
+          showToast(`Downloaded ${tag} to local Ollama`)
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to download model'
+        setOllamaPullProgress({ model: tag, status: 'error', error: msg })
+        showToast(msg)
+      }
+    },
+    [showToast, switchActiveLlm, user?.id]
+  )
+
+  useEffect(() => {
+    if (!user || company.demoMode || authSource !== 'fastapi') return
+    const key = `crm_ai_llm_onboarded_${user.id}`
+    if (!localStorage.getItem(key)) {
+      void runLlmAdvisorCheck(true)
+    }
+  }, [user?.id, company.demoMode, authSource, runLlmAdvisorCheck])
+
   const logout = useCallback(() => {
     localStorage.removeItem(AUTH_TOKEN_KEY)
     localStorage.removeItem(AUTH_USER_KEY)
@@ -407,6 +546,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setIntegrations(INITIAL_INTEGRATIONS)
     setHardwarePermission('prompt')
     setHardwareProfile(EMPTY_MANUAL_HARDWARE)
+    setLlmAdvisor(null)
+    setShowFirstLoginAdvisor(false)
+    setOllamaPullProgress(null)
     setActiveNav('overview')
   }, [])
 
@@ -1220,6 +1362,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resetHardwarePermission,
       hardwareProfile,
       updateHardwareProfile,
+      llmAdvisor,
+      llmAdvisorLoading,
+      showFirstLoginAdvisor,
+      dismissFirstLoginAdvisor,
+      runLlmAdvisorCheck,
+      ollamaPullProgress,
+      pullLocalModel,
+      switchActiveLlm,
       db,
       schema,
       updateTableDescription,
@@ -1302,6 +1452,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resetHardwarePermission,
       hardwareProfile,
       updateHardwareProfile,
+      llmAdvisor,
+      llmAdvisorLoading,
+      showFirstLoginAdvisor,
+      dismissFirstLoginAdvisor,
+      runLlmAdvisorCheck,
+      ollamaPullProgress,
+      pullLocalModel,
+      switchActiveLlm,
       db,
       schema,
       updateTableDescription,
