@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Check, Cpu, Download, HardDrive, Loader2, MemoryStick, MonitorSpeaker, Sparkles, X } from 'lucide-react'
+import { Cpu, HardDrive, Loader2, MemoryStick, MonitorSpeaker, Sparkles, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 
 export function FirstLoginLlmModal() {
@@ -8,13 +7,8 @@ export function FirstLoginLlmModal() {
     dismissFirstLoginAdvisor,
     llmAdvisor,
     llmAdvisorLoading,
-    ollamaPullProgress,
-    pullLocalModel,
-    switchActiveLlm,
     setActiveNav,
   } = useApp()
-
-  const [selectedTag, setSelectedTag] = useState<string | null>(null)
 
   if (!showFirstLoginAdvisor) return null
 
@@ -100,16 +94,7 @@ export function FirstLoginLlmModal() {
     )
   }
 
-  const { hardware, recommendation, installed_models, ollama_reachable } = llmAdvisor
-  const activeTag = selectedTag || recommendation.recommended_tag
-  const isInstalled = installed_models.some(
-    (m) => m.name === activeTag || m.name.startsWith(`${activeTag}:`)
-  )
-  const isPulling =
-    ollamaPullProgress !== null &&
-    !ollamaPullProgress.done &&
-    !ollamaPullProgress.error &&
-    ollamaPullProgress.status !== 'error'
+  const { hardware, recommendation } = llmAdvisor
 
   return (
     <div
@@ -239,72 +224,21 @@ export function FirstLoginLlmModal() {
         {recommendation.alternatives.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
-              Or choose an alternative model:
+              Alternative suggestions for your hardware:
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {[
-                {
-                  tag: recommendation.recommended_tag,
-                  label: `${recommendation.recommended_tag} (Recommended)`,
-                },
-                ...recommendation.alternatives.map((alt) => ({
-                  tag: alt.tag,
-                  label: `${alt.tag} (${alt.download_gb} GB)`,
-                })),
-              ].map((opt) => (
-                <button
-                  key={opt.tag}
-                  type="button"
-                  className={`btn btn-sm ${activeTag === opt.tag ? 'btn-primary' : ''}`}
-                  onClick={() => setSelectedTag(opt.tag)}
-                  disabled={isPulling}
-                >
-                  <span className="mono">{opt.label}</span>
-                </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {recommendation.alternatives.map((alt) => (
+                <div key={alt.tag} className="setting-row" style={{ padding: '8px 12px' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <strong className="mono" style={{ fontSize: 13 }}>{alt.tag}</strong>
+                      <span className="chip ok">{alt.download_gb} GB</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{alt.reason}</div>
+                  </div>
+                </div>
               ))}
             </div>
-          </div>
-        )}
-
-        {/* Download Progress */}
-        {ollamaPullProgress && (
-          <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-              <span>
-                {ollamaPullProgress.error
-                  ? `Error: ${ollamaPullProgress.error}`
-                  : `${ollamaPullProgress.model}: ${ollamaPullProgress.status}`}
-              </span>
-              {ollamaPullProgress.percent !== undefined && (
-                <strong className="mono">{ollamaPullProgress.percent}%</strong>
-              )}
-            </div>
-            {ollamaPullProgress.percent !== undefined && !ollamaPullProgress.error && (
-              <div
-                style={{
-                  height: 6,
-                  borderRadius: 999,
-                  background: 'var(--border)',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    width: `${ollamaPullProgress.percent}%`,
-                    height: '100%',
-                    background: 'var(--accent)',
-                    transition: 'width 0.2s ease',
-                  }}
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        {!ollama_reachable && (
-          <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-            Local Ollama is currently offline. Start Ollama on your machine (`ollama serve`), or continue with fast Gemini and download from{' '}
-            <strong>Hardware &amp; Models</strong> anytime.
           </div>
         )}
 
@@ -317,41 +251,16 @@ export function FirstLoginLlmModal() {
               dismissFirstLoginAdvisor()
               setActiveNav('models')
             }}
-            disabled={isPulling}
           >
-            Open Hardware &amp; Models
+            View Hardware &amp; Models
           </button>
           <button
             type="button"
-            className="btn"
+            className="btn btn-primary"
             onClick={dismissFirstLoginAdvisor}
-            disabled={isPulling}
           >
-            Use Fast Gemini for Now
+            Got It
           </button>
-          {isInstalled ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={async () => {
-                await switchActiveLlm('ollama', activeTag)
-                dismissFirstLoginAdvisor()
-              }}
-            >
-              <Check size={14} />
-              Activate {activeTag}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={isPulling || !ollama_reachable}
-              onClick={() => void pullLocalModel(activeTag, true)}
-            >
-              <Download size={14} />
-              {isPulling ? `Downloading ${activeTag}…` : `Download & Use ${activeTag}`}
-            </button>
-          )}
         </div>
       </div>
     </div>

@@ -1,10 +1,7 @@
 import { useState } from 'react'
 import {
   ArrowRight,
-  Check,
-  Copy,
   Cpu,
-  Download,
   HardDrive,
   MemoryStick,
   MonitorSpeaker,
@@ -45,14 +42,8 @@ export function HardwareModelsView() {
     llmAdvisor,
     llmAdvisorLoading,
     runLlmAdvisorCheck,
-    ollamaPullProgress,
-    pullLocalModel,
-    switchActiveLlm,
     company,
-    updateCompanyConfig,
     setActiveNav,
-    can,
-    showToast,
   } = useApp()
 
   const [selectedGoal, setSelectedGoal] = useState<WorkloadGoalId>('standard_7b')
@@ -60,16 +51,6 @@ export function HardwareModelsView() {
   const recommendations = recommendOllamaModels(hardwareProfile)
   const goalAssessment = evaluateWorkloadGoal(hardwareProfile, selectedGoal)
   const topPick = recommendations.find((r) => r.recommended)
-  const canSelectModel = can('manage_connections') || can('manage_schema')
-
-  const copyCmd = async (cmd: string) => {
-    try {
-      await navigator.clipboard.writeText(cmd)
-      showToast(`Copied: ${cmd}`)
-    } catch {
-      showToast('Copy blocked')
-    }
-  }
 
   if (hardwarePermission === 'prompt') {
     return (
@@ -371,24 +352,6 @@ export function HardwareModelsView() {
                 <RefreshCw size={12} />
                 {llmAdvisorLoading ? 'Analyzing…' : 'Scan & Ask Gemini'}
               </button>
-              {llmAdvisor && (
-                <>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${llmAdvisor.active_llm.provider === 'ollama' ? 'btn-primary' : ''}`}
-                    onClick={() => void switchActiveLlm('ollama', llmAdvisor.active_llm.ollama_model)}
-                  >
-                    Use Local Ollama ({llmAdvisor.active_llm.ollama_model})
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${llmAdvisor.active_llm.provider === 'gemini' ? 'btn-primary' : ''}`}
-                    onClick={() => void switchActiveLlm('gemini')}
-                  >
-                    Use Fast Gemini
-                  </button>
-                </>
-              )}
             </div>
           </div>
 
@@ -396,49 +359,19 @@ export function HardwareModelsView() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span>Recommended for your specs:</span>
+                  <span>Suggested to download:</span>
                   <strong className="mono">{llmAdvisor.recommendation.recommended_tag}</strong>
                   <span className="chip ok">{llmAdvisor.recommendation.download_gb} GB</span>
                   <span style={{ fontSize: 12, color: 'var(--muted)' }}>
                     {llmAdvisor.recommendation.speed_estimate}
                   </span>
                 </div>
-                <span className={`chip ${llmAdvisor.ollama_reachable ? 'ok' : 'warn'}`}>
-                  Ollama: {llmAdvisor.ollama_reachable ? 'Running' : 'Offline'}
-                </span>
               </div>
               <div style={{ fontSize: 13, color: 'var(--muted)' }}>{llmAdvisor.recommendation.reason}</div>
             </div>
           ) : (
             <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-              Click <strong>Scan &amp; Ask Gemini</strong> to detect backend CPU, RAM, and GPU specs and get Gemini&apos;s tailored local Ollama recommendation.
-            </div>
-          )}
-
-          {ollamaPullProgress && (
-            <div className="setting-row" style={{ marginTop: 12, flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                <span>
-                  {ollamaPullProgress.error
-                    ? `Download error: ${ollamaPullProgress.error}`
-                    : `${ollamaPullProgress.model}: ${ollamaPullProgress.status}`}
-                </span>
-                {ollamaPullProgress.percent !== undefined && (
-                  <strong className="mono">{ollamaPullProgress.percent}%</strong>
-                )}
-              </div>
-              {ollamaPullProgress.percent !== undefined && !ollamaPullProgress.error && (
-                <div style={{ height: 6, borderRadius: 999, background: 'var(--border)', overflow: 'hidden' }}>
-                  <div
-                    style={{
-                      width: `${ollamaPullProgress.percent}%`,
-                      height: '100%',
-                      background: 'var(--accent)',
-                      transition: 'width 0.2s ease',
-                    }}
-                  />
-                </div>
-              )}
+              Click <strong>Scan &amp; Ask Gemini</strong> to detect backend CPU, RAM, and GPU specs and get Gemini&apos;s suggested local Ollama model.
             </div>
           )}
         </section>
@@ -449,10 +382,9 @@ export function HardwareModelsView() {
         <div className="card-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Sparkles size={16} color="var(--accent)" />
-            <h2 className="card-title">Ollama Models For This Hardware</h2>
+            <h2 className="card-title">Suggested Ollama Models For This Hardware</h2>
             {topPick && <span className="chip ok">Best Fit: {topPick.tag}</span>}
           </div>
-          <span className="chip accent">Active: {company.ollamaModel}</span>
         </div>
 
         <div className="table-wrap">
@@ -465,23 +397,12 @@ export function HardwareModelsView() {
                 <th>Strength</th>
                 <th>Status</th>
                 <th>Speed</th>
-                <th>Download</th>
-                <th />
               </tr>
             </thead>
             <tbody>
               {recommendations.map((m) => {
                 const badge = FIT_BADGE[m.fit]
-                const isSelected = company.ollamaModel === m.tag
-                const isInstalled =
-                  llmAdvisor?.installed_models.some(
-                    (inst) => inst.name === m.tag || inst.name.startsWith(`${m.tag}:`)
-                  ) ?? false
                 const isGeminiPick = llmAdvisor?.recommendation.recommended_tag === m.tag
-                const isPullingThis =
-                  ollamaPullProgress?.model === m.tag &&
-                  !ollamaPullProgress.done &&
-                  !ollamaPullProgress.error
                 return (
                   <tr key={m.tag}>
                     <td>
@@ -489,74 +410,19 @@ export function HardwareModelsView() {
                         <strong className="mono">{m.tag}</strong>
                         {isGeminiPick && <span className="chip accent">Gemini Pick</span>}
                         {!isGeminiPick && m.recommended && <span className="chip accent">Best Match</span>}
-                        {isInstalled && <span className="chip ok">Installed</span>}
                       </div>
                     </td>
                     <td className="mono">{m.downloadGb} GB</td>
                     <td className="mono" style={{ color: 'var(--muted)' }}>
                       {m.minVramGb}G VRAM / {m.minRamGb}G RAM
                     </td>
-                    <td style={{ whiteSpace: 'normal', maxWidth: 230 }}>{m.strength}</td>
+                    <td style={{ whiteSpace: 'normal', maxWidth: 260 }}>{m.strength}</td>
                     <td>
                       <span className={`chip ${badge.cls}`} title={m.reason}>
                         {badge.label}
                       </span>
                     </td>
                     <td style={{ color: 'var(--muted)', fontSize: 12 }}>{m.speedEstimate}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                        {!company.demoMode && !isInstalled && (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            disabled={isPullingThis || !(llmAdvisor?.ollama_reachable ?? false)}
-                            title={
-                              llmAdvisor?.ollama_reachable
-                                ? `Download ${m.tag} via Ollama`
-                                : 'Start Ollama locally to download'
-                            }
-                            onClick={() => void pullLocalModel(m.tag, true)}
-                          >
-                            <Download size={12} />
-                            {isPullingThis ? 'Pulling…' : 'Download'}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => copyCmd(m.pullCommand)}
-                        >
-                          <Copy size={12} />
-                          <span className="mono">{m.pullCommand}</span>
-                        </button>
-                      </div>
-                    </td>
-                    <td>
-                      {canSelectModel && (
-                        <button
-                          type="button"
-                          className={`btn btn-sm ${isSelected ? 'btn-primary' : ''}`}
-                          disabled={m.fit === 'incompatible' || m.fit === 'unknown'}
-                          onClick={async () => {
-                            if (!company.demoMode) {
-                              await switchActiveLlm('ollama', m.tag)
-                            } else {
-                              updateCompanyConfig({ ollamaModel: m.tag })
-                              showToast(`Active LLM: ${m.tag}`)
-                            }
-                          }}
-                        >
-                          {isSelected ? (
-                            <>
-                              <Check size={12} />
-                              Active
-                            </>
-                          ) : (
-                            'Select'
-                          )}
-                        </button>
-                      )}
-                    </td>
                   </tr>
                 )
               })}
