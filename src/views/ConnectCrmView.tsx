@@ -38,6 +38,7 @@ export function ConnectCrmView() {
     startZohoOAuth,
     startSalesforceOAuth,
     startHubSpotOAuth,
+    startPipedriveOAuth,
     connectZohoMcp,
     mcpTools,
     loadZohoMcpTools,
@@ -55,6 +56,13 @@ export function ConnectCrmView() {
   const [sfAuthBaseUrl, setSfAuthBaseUrl] = useState('https://login.salesforce.com')
   const [hsName, setHsName] = useState('HubSpot CRM')
   const [hsMcpUrl, setHsMcpUrl] = useState('')
+  const [pdName, setPdName] = useState('Pipedrive MCP')
+  const [pdMcpUrl, setPdMcpUrl] = useState('https://mcp.pipedrive.ai/mcp')
+  const [pdClientId, setPdClientId] = useState('')
+  const [pdClientSecret, setPdClientSecret] = useState('')
+  const [pdRedirectUri, setPdRedirectUri] = useState(
+    'http://127.0.0.1:8001/api/v1/connectors/pipedrive/callback'
+  )
   const [zohoName, setZohoName] = useState('Zoho People')
   const [zohoProduct, setZohoProduct] = useState<'zoho_people' | 'zoho_crm'>('zoho_people')
   const [zohoDc, setZohoDc] = useState('in')
@@ -213,6 +221,27 @@ export function ConnectCrmView() {
     }
   }
 
+  const handlePipedriveStartAuth = async () => {
+    setBusy(true)
+    setLogs([`Generating Pipedrive PKCE authorization link for "${pdName.trim() || 'Pipedrive MCP'}"…`])
+    try {
+      await startPipedriveOAuth({
+        name: pdName.trim() || 'Pipedrive MCP',
+        ...(pdMcpUrl.trim() ? { mcp_url: pdMcpUrl.trim() } : {}),
+        ...(pdClientId.trim() ? { client_id: pdClientId.trim() } : {}),
+        ...(pdClientSecret.trim() ? { client_secret: pdClientSecret.trim() } : {}),
+        ...(pdRedirectUri.trim() ? { redirect_uri: pdRedirectUri.trim() } : {}),
+      })
+    } catch (err) {
+      setLogs((prev) => [
+        ...prev,
+        `✗ ${err instanceof Error ? err.message : 'Pipedrive OAuth start failed'}`,
+      ])
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const fillSampleSqlite = () => {
     updateConnection({
       mode: 'database',
@@ -231,6 +260,7 @@ export function ConnectCrmView() {
   const isZohoMcp = connection.mode === 'api' && connection.apiProvider === 'Zoho MCP (Server)'
   const isSalesforceMcp = connection.mode === 'api' && connection.apiProvider === 'Salesforce REST'
   const isHubSpotMcp = connection.mode === 'api' && connection.apiProvider === 'HubSpot CRM v3'
+  const isPipedriveMcp = connection.mode === 'api' && connection.apiProvider === 'Pipedrive REST'
   const isZohoOAuth =
     connection.mode === 'api' &&
     (connection.apiProvider === 'Zoho People OAuth' || connection.apiProvider === 'Zoho CRM API')
@@ -389,7 +419,9 @@ export function ConnectCrmView() {
                     ? 'Salesforce Hosted MCP (Managed OAuth)'
                     : isHubSpotMcp
                       ? 'HubSpot Hosted MCP (OAuth 2.1 + PKCE)'
-                      : isZohoOAuth
+                      : isPipedriveMcp
+                        ? 'Connect Pipedrive MCP (Read-Only OAuth 2.1)'
+                        : isZohoOAuth
                       ? `${zohoProduct === 'zoho_crm' ? 'Zoho CRM' : 'Zoho People'} OAuth 2.0`
                       : 'CRM API Connection'}
             </h2>
@@ -618,6 +650,61 @@ export function ConnectCrmView() {
                 approve read-only MCP access, using the credentials configured in your backend <code>.env</code>.
               </div>
             </div>
+          ) : isPipedriveMcp ? (
+            <div className="form-grid">
+              <label className="field-label">
+                Connection Name
+                <input
+                  className="input"
+                  value={pdName}
+                  onChange={(e) => setPdName(e.target.value)}
+                  placeholder="Pipedrive MCP"
+                />
+              </label>
+              <label className="field-label">
+                Pipedrive MCP Server URL
+                <input
+                  className="input mono"
+                  value={pdMcpUrl}
+                  onChange={(e) => setPdMcpUrl(e.target.value)}
+                  placeholder="https://mcp.pipedrive.ai/mcp"
+                />
+              </label>
+              <div className="grid-2">
+                <label className="field-label">
+                  Client ID (optional — auto-registered via DCR if blank)
+                  <input
+                    className="input"
+                    value={pdClientId}
+                    onChange={(e) => setPdClientId(e.target.value)}
+                    placeholder="Leave blank for automatic registration"
+                  />
+                </label>
+                <label className="field-label">
+                  Client Secret (optional — auto-registered via DCR if blank)
+                  <input
+                    className="input"
+                    type="password"
+                    value={pdClientSecret}
+                    onChange={(e) => setPdClientSecret(e.target.value)}
+                    placeholder="Leave blank for automatic registration"
+                  />
+                </label>
+              </div>
+              <label className="field-label">
+                Redirect URI
+                <input
+                  className="input mono"
+                  value={pdRedirectUri}
+                  onChange={(e) => setPdRedirectUri(e.target.value)}
+                  placeholder="http://127.0.0.1:8001/api/v1/connectors/pipedrive/callback"
+                />
+              </label>
+              <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
+                OAuth 2.1 + PKCE (with Dynamic Client Registration fallback): clicking{' '}
+                <strong>Authorize with Pipedrive</strong> redirects you to Pipedrive to approve read-only MCP access.
+              </div>
+            </div>
           ) : isZohoOAuth ? (
             <div className="form-grid">
               <div className="grid-2">
@@ -779,6 +866,16 @@ export function ConnectCrmView() {
               >
                 <KeyRound size={14} />
                 Connect HubSpot
+              </button>
+            ) : isPipedriveMcp ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handlePipedriveStartAuth}
+                disabled={busy}
+              >
+                <KeyRound size={14} />
+                Authorize with Pipedrive
               </button>
             ) : isZohoOAuth ? (
               <button

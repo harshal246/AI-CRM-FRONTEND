@@ -28,6 +28,8 @@ import type {
   LocalLlmDiscoverResponse,
   McpToolInfo,
   OllamaPullProgress,
+  PipedriveDefaultsResponse,
+  PipedriveMcpStartAuthPayload,
   RevenueRule,
   RoleDefinition,
   SchemaTable,
@@ -598,6 +600,30 @@ export class BackendApiClient {
   async listHubSpotMcpTools(dataSourceId: number): Promise<McpToolInfo[]> {
     const res = await this.request<{ tools: McpToolInfo[] }>(
       `/connectors/hubspot/${dataSourceId}/tools`,
+      { method: 'GET' },
+      30000
+    )
+    return res.tools ?? []
+  }
+
+  async getPipedriveDefaults(): Promise<PipedriveDefaultsResponse> {
+    return await this.request<PipedriveDefaultsResponse>('/connectors/pipedrive/defaults', {
+      method: 'GET',
+    })
+  }
+
+  async startPipedriveOAuth(
+    payload: PipedriveMcpStartAuthPayload
+  ): Promise<{ authorize_url: string }> {
+    return await this.request<{ authorize_url: string }>('/connectors/pipedrive/start-auth', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async listPipedriveMcpTools(dataSourceId: number): Promise<McpToolInfo[]> {
+    const res = await this.request<{ tools: McpToolInfo[] }>(
+      `/connectors/pipedrive/${dataSourceId}/tools`,
       { method: 'GET' },
       30000
     )

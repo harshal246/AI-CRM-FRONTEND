@@ -45,6 +45,7 @@ import type {
   NavSection,
   OllamaPullProgress,
   Permission,
+  PipedriveMcpStartAuthPayload,
   ActiveLlmConfig,
   RevenueRule,
   RoleDefinition,
@@ -152,6 +153,7 @@ interface AppContextValue {
   startZohoOAuth: (payload: ZohoStartAuthPayload) => Promise<void>
   startSalesforceOAuth: (payload: SalesforceMcpStartAuthPayload) => Promise<void>
   startHubSpotOAuth: (payload: HubSpotMcpStartAuthPayload) => Promise<void>
+  startPipedriveOAuth: (payload: PipedriveMcpStartAuthPayload) => Promise<void>
   connectZohoMcp: (payload: ZohoMcpConnectPayload) => Promise<BackendDataSource | null>
   mcpTools: McpToolInfo[]
   loadZohoMcpTools: (dataSourceId?: number) => Promise<void>
@@ -825,6 +827,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return
         }
       }
+      if (params.get('pipedrive_connected') === '1' && sfDsId) {
+        const parsedId = Number(sfDsId)
+        if (Number.isFinite(parsedId)) {
+          setActiveDataSourceId(parsedId)
+          setIntegrations((prev) =>
+            prev.map((item) =>
+              item.provider === 'pipedrive'
+                ? { ...item, status: 'connected', lastSyncedAt: 'Pipedrive MCP' }
+                : item
+            )
+          )
+          showToast(`Pipedrive MCP connected (Data Source #${parsedId})`)
+          window.history.replaceState({}, '', window.location.pathname)
+          return
+        }
+      }
       const zohoDsId = params.get('ds_id')
       if (params.get('zoho_connected') === '1' && zohoDsId) {
         const parsedId = Number(zohoDsId)
@@ -1123,6 +1141,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return
       }
       const res = await apiRef.current.startHubSpotOAuth(payload)
+      window.location.assign(res.authorize_url)
+    },
+    [company.demoMode, showToast]
+  )
+
+  const startPipedriveOAuth = useCallback(
+    async (payload: PipedriveMcpStartAuthPayload) => {
+      if (company.demoMode) {
+        showToast('Switch off Sandbox Mode in Settings to connect Pipedrive MCP')
+        return
+      }
+      const res = await apiRef.current.startPipedriveOAuth(payload)
       window.location.assign(res.authorize_url)
     },
     [company.demoMode, showToast]
@@ -1471,6 +1501,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       startZohoOAuth,
       startSalesforceOAuth,
       startHubSpotOAuth,
+      startPipedriveOAuth,
       connectZohoMcp,
       mcpTools,
       loadZohoMcpTools,
@@ -1566,6 +1597,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       startZohoOAuth,
       startSalesforceOAuth,
       startHubSpotOAuth,
+      startPipedriveOAuth,
       connectZohoMcp,
       mcpTools,
       loadZohoMcpTools,
