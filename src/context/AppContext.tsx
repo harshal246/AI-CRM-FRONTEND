@@ -39,10 +39,13 @@ import type {
   HardwareProfile,
   HubSpotMcpStartAuthPayload,
   LlmAdvisorResponse,
+  LocalLlmCredentialsPayload,
+  LocalLlmDiscoverResponse,
   McpToolInfo,
   NavSection,
   OllamaPullProgress,
   Permission,
+  ActiveLlmConfig,
   RevenueRule,
   RoleDefinition,
   RoleId,
@@ -87,7 +90,12 @@ interface AppContextValue {
   runLlmAdvisorCheck: (openModal?: boolean) => Promise<void>
   ollamaPullProgress: OllamaPullProgress | null
   pullLocalModel: (tag: string, activateAfterPull?: boolean) => Promise<void>
-  switchActiveLlm: (provider: 'ollama' | 'gemini', ollamaModel?: string) => Promise<void>
+  switchActiveLlm: (provider: 'ollama' | 'openai_compatible' | 'gemini', ollamaModel?: string) => Promise<void>
+  activeLlmConfig: ActiveLlmConfig | null
+  refreshLocalLlmStatus: () => Promise<void>
+  discoverOrgLocalLlm: (payload: LocalLlmCredentialsPayload) => Promise<LocalLlmDiscoverResponse>
+  connectOrgLocalLlm: (payload: LocalLlmCredentialsPayload & { model: string }) => Promise<void>
+  disconnectOrgLocalLlm: () => Promise<void>
 
   // Read-Only CRM Data
   db: CrmDatabase
@@ -250,6 +258,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [llmAdvisorLoading, setLlmAdvisorLoading] = useState<boolean>(false)
   const [showFirstLoginAdvisor, setShowFirstLoginAdvisor] = useState<boolean>(false)
   const [ollamaPullProgress, setOllamaPullProgress] = useState<OllamaPullProgress | null>(null)
+  const [activeLlmConfig, setActiveLlmConfig] = useState<ActiveLlmConfig | null>(null)
 
   const [backendHealth, setBackendHealth] = useState<BackendHealthResponse | null>(null)
   const [backendDataSources, setBackendDataSources] = useState<BackendDataSource[]>([])
@@ -478,25 +487,61 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [user?.id])
 
   const switchActiveLlm = useCallback(
-    async (provider: 'ollama' | 'gemini', ollamaModel?: string) => {
+    async (provider: 'ollama' | 'openai_compatible' | 'gemini', ollamaModel?: string) => {
       const res = await apiRef.current.updateActiveLlmConfig({
         provider,
         ollama_model: ollamaModel,
       })
+      setActiveLlmConfig(res.active_llm)
       setCompany((prev) => ({
         ...prev,
         ollamaModel: res.active_llm.ollama_model || prev.ollamaModel,
       }))
       setLlmAdvisor((prev) => (prev ? { ...prev, active_llm: res.active_llm } : prev))
-      await refreshBackendState()
       showToast(
-        provider === 'ollama'
-          ? `Switched to local Ollama (${res.active_llm.ollama_model})`
-          : `Switched to Gemini (${res.active_llm.gemini_model})`
+        provider === 'gemini'
+          ? `Switched to Gemini (${res.active_llm.gemini_model})`
+          : `Switched to local LLM (${res.active_llm.active_model})`
       )
     },
     [showToast]
   )
+
+  const refreshLocalLlmStatus = useCallback(async () => {
+    if (company.demoMode) return
+    try {
+      const res = await apiRef.current.getLocalLlmStatus()
+      setActiveLlmConfig(res.active_llm)
+    } catch {
+      // ignore if backend not reachable
+    }
+  }, [company.demoMode])
+
+  const discoverOrgLocalLlm = useCallback(
+    async (payload: LocalLlmCredentialsPayload): Promise<LocalLlmDiscoverResponse> => {
+      return apiRef.current.discoverLocalLlmModels(payload)
+    },
+    []
+  )
+
+  const connectOrgLocalLlm = useCallback(
+    async (payload: LocalLlmCredentialsPayload & { model: string }) => {
+      const res = await apiRef.current.connectLocalLlm(payload)
+      setActiveLlmConfig(res.active_llm)
+      setCompany((prev) => ({
+        ...prev,
+        ollamaModel: res.active_llm.active_model || prev.ollamaModel,
+      }))
+      showToast(`Connected local LLM: ${res.active_llm.active_model}`)
+    },
+    [showToast]
+  )
+
+  const disconnectOrgLocalLlm = useCallback(async () => {
+    const res = await apiRef.current.disconnectLocalLlm()
+    setActiveLlmConfig(res.active_llm)
+    showToast('Disconnected custom local LLM (reverted to default)')
+  }, [showToast])
 
   const pullLocalModel = useCallback(
     async (tag: string, activateAfterPull = true) => {
@@ -1382,6 +1427,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ollamaPullProgress,
       pullLocalModel,
       switchActiveLlm,
+      activeLlmConfig,
+      refreshLocalLlmStatus,
+      discoverOrgLocalLlm,
+      connectOrgLocalLlm,
+      disconnectOrgLocalLlm,
       db,
       schema,
       updateTableDescription,
@@ -1472,6 +1522,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ollamaPullProgress,
       pullLocalModel,
       switchActiveLlm,
+      activeLlmConfig,
+      refreshLocalLlmStatus,
+      discoverOrgLocalLlm,
+      connectOrgLocalLlm,
+      disconnectOrgLocalLlm,
       db,
       schema,
       updateTableDescription,

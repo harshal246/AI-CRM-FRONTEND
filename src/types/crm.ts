@@ -484,10 +484,31 @@ export interface InstalledOllamaModel {
 }
 
 export interface ActiveLlmConfig {
-  provider: 'ollama' | 'gemini'
+  provider: 'ollama' | 'openai_compatible' | 'gemini'
   ollama_model: string
   gemini_model: string
   active_model: string
+  base_url?: string | null
+  has_api_key?: boolean
+  custom_header_name?: string | null
+  verify_ssl?: boolean
+}
+
+export type LocalLlmEngine = 'ollama' | 'openai_compatible'
+
+export interface LocalLlmCredentialsPayload {
+  engine: LocalLlmEngine
+  base_url: string
+  api_key?: string
+  custom_header_name?: string
+  custom_header_value?: string
+  verify_ssl?: boolean
+}
+
+export interface LocalLlmDiscoverResponse {
+  engine: LocalLlmEngine
+  resolved_url: string
+  models: InstalledOllamaModel[]
 }
 
 export interface GeminiLlmAlternative {
@@ -544,6 +565,7 @@ export type NavSection =
   | 'assistant'
   | 'crm'
   | 'models'
+  | 'local_llm'
   | 'connect'
   | 'schema'
   | 'settings'

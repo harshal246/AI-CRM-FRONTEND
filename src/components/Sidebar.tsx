@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LogOut,
   Network,
+  Server,
   Settings,
   Table2,
 } from 'lucide-react'
@@ -25,6 +26,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'assistant', label: 'AI Assistant', icon: Bot, permission: 'use_ai_chat' },
   { id: 'crm', label: 'CRM Data', icon: Table2, permission: 'view_crm_data' },
   { id: 'models', label: 'LLM & Hardware', icon: Cpu },
+  { id: 'local_llm', label: 'Connect Local LLM', icon: Server },
   { id: 'connect', label: 'Integrations', icon: Network, permission: 'manage_connections' },
   { id: 'schema', label: 'Schema', icon: Database, permission: 'manage_schema' },
 ]

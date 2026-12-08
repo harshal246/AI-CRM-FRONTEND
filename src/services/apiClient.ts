@@ -24,6 +24,8 @@ import type {
   HubSpotMcpStartAuthPayload,
   InstalledOllamaModel,
   LlmAdvisorResponse,
+  LocalLlmCredentialsPayload,
+  LocalLlmDiscoverResponse,
   McpToolInfo,
   OllamaPullProgress,
   RevenueRule,
@@ -786,12 +788,40 @@ export class BackendApiClient {
   }
 
   async updateActiveLlmConfig(payload: {
-    provider?: 'ollama' | 'gemini'
+    provider?: 'ollama' | 'openai_compatible' | 'gemini'
     ollama_model?: string
   }): Promise<{ active_llm: ActiveLlmConfig }> {
     return this.request('/system/llm-config', {
       method: 'POST',
       body: JSON.stringify(payload),
+    })
+  }
+
+  async getLocalLlmStatus(): Promise<{ active_llm: ActiveLlmConfig }> {
+    return this.request('/system/local-llm/status')
+  }
+
+  async discoverLocalLlmModels(
+    payload: LocalLlmCredentialsPayload
+  ): Promise<LocalLlmDiscoverResponse> {
+    return this.request('/system/local-llm/discover', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async connectLocalLlm(
+    payload: LocalLlmCredentialsPayload & { model: string }
+  ): Promise<{ active_llm: ActiveLlmConfig }> {
+    return this.request('/system/local-llm/connect', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async disconnectLocalLlm(): Promise<{ active_llm: ActiveLlmConfig }> {
+    return this.request('/system/local-llm/disconnect', {
+      method: 'POST',
     })
   }
 

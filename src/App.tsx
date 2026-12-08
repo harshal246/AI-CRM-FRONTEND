@@ -9,6 +9,7 @@ import { AssistantView } from './views/AssistantView'
 import { ConnectCrmView } from './views/ConnectCrmView'
 import { CrmExplorerView } from './views/CrmExplorerView'
 import { HardwareModelsView } from './views/HardwareModelsView'
+import { LocalLlmView } from './views/LocalLlmView'
 import { OverviewView } from './views/OverviewView'
 import { SchemaExplorerView } from './views/SchemaExplorerView'
 import { SettingsView } from './views/SettingsView'
@@ -59,6 +60,8 @@ function WorkspaceShell() {
         return <CrmExplorerView />
       case 'models':
         return <HardwareModelsView />
+      case 'local_llm':
+        return <LocalLlmView />
       case 'connect':
         return can('manage_connections') ? <ConnectCrmView /> : <OverviewView />
       case 'schema':
