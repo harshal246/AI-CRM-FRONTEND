@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Cpu, Download, HardDrive, MemoryStick, MonitorSpeaker, Sparkles, X } from 'lucide-react'
+import { Check, Cpu, Download, HardDrive, Loader2, MemoryStick, MonitorSpeaker, Sparkles, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 
 export function FirstLoginLlmModal() {
@@ -7,6 +7,7 @@ export function FirstLoginLlmModal() {
     showFirstLoginAdvisor,
     dismissFirstLoginAdvisor,
     llmAdvisor,
+    llmAdvisorLoading,
     ollamaPullProgress,
     pullLocalModel,
     switchActiveLlm,
@@ -15,7 +16,89 @@ export function FirstLoginLlmModal() {
 
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
 
-  if (!showFirstLoginAdvisor || !llmAdvisor) return null
+  if (!showFirstLoginAdvisor) return null
+
+  if (llmAdvisorLoading || !llmAdvisor) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Detecting Hardware and Asking Gemini"
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 1200,
+          background: 'rgba(10, 14, 24, 0.72)',
+          backdropFilter: 'blur(6px)',
+          display: 'grid',
+          placeItems: 'center',
+          padding: 16,
+        }}
+      >
+        <div
+          className="card"
+          style={{
+            width: 'min(480px, 100%)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+            boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div className="kpi-icon indigo">
+                <Loader2 size={20} style={{ animation: 'spin 1s linear infinite' }} />
+              </div>
+              <div>
+                <h2 className="card-title" style={{ margin: 0 }}>
+                  Analyzing Your System…
+                </h2>
+                <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                  Preparing your local LLM recommendation
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label="Close"
+              onClick={dismissFirstLoginAdvisor}
+            >
+              <X size={14} />
+            </button>
+          </div>
+
+          <div className="mini-tiles" style={{ gridTemplateColumns: '1fr' }}>
+            <div className="mini-tile">
+              <div className="mini-tile-icon"><Cpu size={15} /></div>
+              <div>
+                <div className="mini-tile-label">Step 1 · Backend Hardware &amp; GPU Scan</div>
+                <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                  Detecting CPU, RAM, NVIDIA GPU VRAM &amp; free storage…
+                </div>
+              </div>
+            </div>
+            <div className="mini-tile">
+              <div className="mini-tile-icon"><Sparkles size={15} /></div>
+              <div>
+                <div className="mini-tile-label">Step 2 · Gemini Model Advisor</div>
+                <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                  Asking Gemini which local Ollama model fits best…
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-sm" onClick={dismissFirstLoginAdvisor}>
+              Skip for Now
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   const { hardware, recommendation, installed_models, ollama_reachable } = llmAdvisor
   const activeTag = selectedTag || recommendation.recommended_tag

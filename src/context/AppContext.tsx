@@ -409,6 +409,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (openModal = false) => {
       if (company.demoMode) return
       setLlmAdvisorLoading(true)
+      if (openModal) {
+        setShowFirstLoginAdvisor(true)
+      }
       try {
         let gpuNameHint: string | undefined
         try {
@@ -450,6 +453,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setShowFirstLoginAdvisor(true)
         }
       } catch (err) {
+        if (openModal) {
+          setShowFirstLoginAdvisor(false)
+        }
         showToast(err instanceof Error ? err.message : 'Local LLM advisor check failed')
       } finally {
         setLlmAdvisorLoading(false)
