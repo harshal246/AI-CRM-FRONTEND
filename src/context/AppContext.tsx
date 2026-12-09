@@ -69,6 +69,8 @@ interface AppContextValue {
   login: (email: string, password: string) => Promise<void>
   signup: (fullName: string, email: string, password: string) => Promise<void>
   startGoogleLogin: () => Promise<void>
+  requestPasswordReset: (email: string) => Promise<string>
+  resetPassword: (token: string, newPassword: string) => Promise<string>
   loginAsDemoRole: (roleId: RoleId) => Promise<void>
   switchDemoRole: (roleId: RoleId) => Promise<void>
   logout: () => void
@@ -333,6 +335,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const res = await apiRef.current.startGoogleAuth()
     window.location.assign(res.authorize_url)
   }, [company.demoMode, showToast])
+
+  const requestPasswordReset = useCallback(async (email: string) => {
+    const res = await apiRef.current.requestPasswordReset(email)
+    return res.message
+  }, [])
+
+  const resetPassword = useCallback(async (token: string, newPassword: string) => {
+    const res = await apiRef.current.resetPassword(token, newPassword)
+    return res.message
+  }, [])
 
   useEffect(() => {
     const hash = window.location.hash
@@ -1469,6 +1481,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       login,
       signup,
       startGoogleLogin,
+      requestPasswordReset,
+      resetPassword,
       loginAsDemoRole,
       switchDemoRole,
       logout,
@@ -1566,6 +1580,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       login,
       signup,
       startGoogleLogin,
+      requestPasswordReset,
+      resetPassword,
       loginAsDemoRole,
       switchDemoRole,
       logout,

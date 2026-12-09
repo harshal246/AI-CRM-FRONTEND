@@ -272,6 +272,41 @@ export class BackendApiClient {
     })
   }
 
+  async requestPasswordReset(email: string): Promise<{ message: string }> {
+    if (!email.trim()) {
+      throw new Error('Company email is required.')
+    }
+    if (!this.demoMode) {
+      return await this.request<{ message: string }>('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim() }),
+      })
+    }
+    await new Promise((r) => setTimeout(r, 180))
+    return {
+      message: 'Sandbox mode: password reset emails are only sent when connected to the backend.',
+    }
+  }
+
+  async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+    if (!token.trim()) {
+      throw new Error('Reset token is missing.')
+    }
+    if (newPassword.length < 8) {
+      throw new Error('Password must be at least 8 characters.')
+    }
+    if (!this.demoMode) {
+      return await this.request<{ message: string }>('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ token: token.trim(), new_password: newPassword }),
+      })
+    }
+    await new Promise((r) => setTimeout(r, 180))
+    return {
+      message: 'Sandbox mode: password reset completed in demo.',
+    }
+  }
+
   // ── Chat & Conversations (/chat, /conversations) ───────────────────────────
   async askAi(params: {
     question: string
