@@ -223,22 +223,22 @@ export function LoginView() {
       cv.width = W * d
       cv.height = H * d
       ctx.setTransform(d, 0, 0, d, 0, 0)
-      const n = Math.max(90, Math.min(280, Math.round((W * H) / 5200)))
+      const n = Math.max(180, Math.min(520, Math.round((W * H) / 2600)))
       P = []
       for (let i = 0; i < n; i++) {
         const q = Math.random()
         P.push({
           x: rnd(0, W),
           y: rnd(0, H),
-          vx: rnd(-0.4, 0.4),
-          vy: rnd(-0.4, 0.4),
-          z: rnd(0.4, 1.2),
-          r: rnd(0.8, 2.2),
+          vx: rnd(-0.65, 0.65),
+          vy: rnd(-0.65, 0.65),
+          z: rnd(0.4, 1.35),
+          r: rnd(0.9, 2.6),
           k: q < 0.55 ? 0 : q < 0.67 ? 1 : q < 0.77 ? 2 : q < 0.85 ? 3 : 4,
-          h: Math.random() < 0.28 ? hues[(Math.random() * 4) | 0] : null,
+          h: Math.random() < 0.42 ? hues[(Math.random() * 4) | 0] : null,
           p: rnd(0, 6.28),
           a: rnd(0, 6.28),
-          va: rnd(-0.03, 0.03),
+          va: rnd(-0.045, 0.045),
           sx: 0,
           sy: 0,
         })
@@ -246,10 +246,10 @@ export function LoginView() {
     }
 
     const burst = (x: number, y: number, n: number) => {
-      for (let i = 0; i < n && S.length < 320; i++) {
+      for (let i = 0; i < n && S.length < 520; i++) {
         const a = rnd(0, 6.28)
-        const s = rnd(1.2, 4.5)
-        S.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: rnd(0.8, 1.4), c: hues[(Math.random() * 4) | 0] })
+        const s = rnd(1.5, 5.4)
+        S.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: rnd(0.9, 1.6), c: hues[(Math.random() * 4) | 0] })
       }
     }
     const ripple = (x: number, y: number) => {
@@ -260,8 +260,8 @@ export function LoginView() {
       const r = host.getBoundingClientRect()
       mx = e.clientX - r.left
       my = e.clientY - r.top
-      if (S.length < 320) {
-        S.push({ x: mx, y: my, vx: rnd(-0.6, 0.6), vy: rnd(-0.6, 0.6), l: 0.9, c: hues[(Math.random() * 4) | 0] })
+      if (S.length < 520) {
+        S.push({ x: mx, y: my, vx: rnd(-0.9, 0.9), vy: rnd(-0.9, 0.9), l: 1.1, c: hues[(Math.random() * 4) | 0] })
       }
     }
     const onMouseLeave = () => {
@@ -273,7 +273,7 @@ export function LoginView() {
       const x = e.clientX - r.left
       const y = e.clientY - r.top
       ripple(x, y)
-      burst(x, y, 22)
+      burst(x, y, 36)
     }
 
     host.addEventListener('mousemove', onMouseMove)
@@ -300,13 +300,13 @@ export function LoginView() {
       py += (ty - py) * 0.05
       ctx.clearRect(0, 0, W, H)
 
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         glow(
-          W * (0.5 + 0.38 * Math.sin(t * 0.16 + i * 2.1)),
-          H * (0.5 + 0.38 * Math.cos(t * 0.13 + i * 1.7)),
-          W * 0.7,
-          ['108,124,255', '61,220,151', '179,95,214'][i],
-          0.16
+          W * (0.5 + 0.42 * Math.sin(t * 0.24 + i * 1.7)),
+          H * (0.5 + 0.42 * Math.cos(t * 0.2 + i * 1.4)),
+          W * 0.72,
+          ['108,124,255', '61,220,151', '179,95,214', '255,106,69'][i],
+          0.2
         )
       }
       if (mx > 0) glow(mx, my, 170, '108,124,255', 0.16)

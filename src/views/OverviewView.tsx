@@ -53,47 +53,58 @@ export function OverviewView() {
       <div>
         <section className="hero-band">
           <div className="hero-metrics-grid">
-            <div className="hero-stat-card">
-              <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>Connected Sources</div>
-              <div className="hero-stat-num">{backendDataSources.length}</div>
-              <div className="hero-stat-sub">
-                <span>{activeDs ? `Active: ${activeDs.name}` : 'None selected'}</span>
-              </div>
-            </div>
-
-            <div className="hero-stat-card">
-              <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>Enabled Tables / Tools</div>
-              <div className="hero-stat-num">
-                {enabledTables} <span style={{ fontSize: 14, color: 'var(--muted)' }}>/ {backendTables.length}</span>
-              </div>
-              <div className="hero-stat-sub">
-                <span>Discovered on active source</span>
-              </div>
-            </div>
-
-            <div className="hero-stat-card">
-              <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>Saved Conversations</div>
-              <div className="hero-stat-num">{backendConversations.length}</div>
-              <div className="hero-stat-sub">
-                <span>Persisted in PostgreSQL</span>
-              </div>
-            </div>
-
-            <div className="hero-stat-card">
-              <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>Backend &amp; LLM</div>
-              <div className="hero-stat-num" style={{ fontSize: 20 }}>
-                {backendHealth?.status === 'ok' ? 'Online' : 'Checking…'}
-              </div>
-              <div className="hero-stat-sub">
-                <span>{backendHealth?.ollama?.configured_model || company.ollamaModel}</span>
-              </div>
-            </div>
+            {[
+              {
+                label: 'Connected Sources',
+                value: backendDataSources.length,
+                sub: activeDs ? `Active: ${activeDs.name}` : 'None selected',
+              },
+              {
+                label: 'Enabled Tables / Tools',
+                value: (
+                  <>
+                    {enabledTables} <span style={{ fontSize: 14, color: 'var(--muted)' }}>/ {backendTables.length}</span>
+                  </>
+                ),
+                sub: 'Discovered on active source',
+              },
+              {
+                label: 'Saved Conversations',
+                value: backendConversations.length,
+                sub: 'Persisted in PostgreSQL',
+              },
+              {
+                label: 'Backend & LLM',
+                value: <span style={{ fontSize: 20 }}>{backendHealth?.status === 'ok' ? 'Online' : 'Checking…'}</span>,
+                sub: backendHealth?.ollama?.configured_model || company.ollamaModel,
+              },
+            ].map((stat, idx) => (
+              <motion.div
+                key={stat.label}
+                className="hero-stat-card"
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.32, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                whileHover={{ y: -3, transition: { duration: 0.18 } }}
+              >
+                <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>{stat.label}</div>
+                <div className="hero-stat-num">{stat.value}</div>
+                <div className="hero-stat-sub">
+                  <span>{stat.sub}</span>
+                </div>
+              </motion.div>
+            ))}
           </div>
         </section>
 
         <div className="page-inner">
           <div className="grid-2">
-            <section className="card">
+            <motion.section
+              className="card"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, delay: 0.12 }}
+            >
               <div className="card-head">
                 <h2 className="card-title">Connected Data Sources</h2>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => setActiveNav('connect')}>
@@ -140,9 +151,14 @@ export function OverviewView() {
                   })}
                 </div>
               )}
-            </section>
+            </motion.section>
 
-            <section className="card">
+            <motion.section
+              className="card"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, delay: 0.18 }}
+            >
               <div className="card-head">
                 <h2 className="card-title">Recent AI Conversations</h2>
                 <button type="button" className="btn btn-sm" onClick={() => setActiveNav('assistant')}>
@@ -190,8 +206,52 @@ export function OverviewView() {
                   ))}
                 </div>
               )}
-            </section>
+            </motion.section>
           </div>
+
+          <motion.section
+            className="card"
+            style={{ marginTop: 16 }}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.24 }}
+          >
+            <div className="card-head">
+              <h2 className="card-title">
+                Active Source Details {activeDs ? `· ${activeDs.name}` : ''}
+              </h2>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="btn btn-sm" onClick={() => setActiveNav('crm')}>
+                  Open CRM Explorer
+                </button>
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => setActiveNav('assistant')}>
+                  Ask AI Assistant →
+                </button>
+              </div>
+            </div>
+            {backendTables.length === 0 ? (
+              <div style={{ color: 'var(--muted)', fontSize: 13 }}>
+                No discovered tables or tools yet for this source. Go to <strong>Schema Explorer</strong> or{' '}
+                <strong>Connect CRM</strong> to discover schema/tools.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {backendTables.slice(0, 24).map((tbl) => (
+                  <span
+                    key={tbl.id}
+                    className="chip"
+                    style={{
+                      fontSize: 12,
+                      opacity: tbl.is_enabled ? 1 : 0.55,
+                      borderColor: tbl.is_enabled ? 'var(--accent)' : undefined,
+                    }}
+                  >
+                    {tbl.table_name} ({tbl.table_type})
+                  </span>
+                ))}
+              </div>
+            )}
+          </motion.section>
         </div>
       </div>
     )

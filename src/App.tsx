@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { Loader2 } from 'lucide-react'
 import { FirstLoginLlmModal } from './components/FirstLoginLlmModal'
 import { LoginView } from './components/LoginView'
 import { Sidebar } from './components/Sidebar'
@@ -15,7 +16,7 @@ import { SchemaExplorerView } from './views/SchemaExplorerView'
 import { SettingsView } from './views/SettingsView'
 
 function WorkspaceShell() {
-  const { user, activeNav, can, toastMessage } = useApp()
+  const { user, activeNav, can, toastMessage, toastLoading } = useApp()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   if (!user) {
@@ -107,7 +108,15 @@ function WorkspaceShell() {
             animate={{ opacity: 1, y: 0, x: '-50%' }}
             exit={{ opacity: 0, y: 12, x: '-50%' }}
           >
-            {toastMessage}
+            <div className="toast-inner">
+              {toastLoading && <Loader2 size={14} className="crm-spin" />}
+              <span>{toastMessage}</span>
+            </div>
+            {toastLoading && (
+              <div className="toast-progress">
+                <div className="toast-progress-bar" />
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

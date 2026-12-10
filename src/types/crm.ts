@@ -408,11 +408,23 @@ export interface AiQueryResult {
   executionMs: number
 }
 
+export interface UploadedChatFile {
+  id: number
+  filename: string
+  file_type: string
+  mode: 'tabular' | 'document'
+  size_bytes: number
+  row_count?: number | null
+  columns?: Array<{ name: string; type: string }>
+  created_at?: string
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
   timestamp: string
+  attachments?: UploadedChatFile[]
   queryResult?: AiQueryResult
 }
 

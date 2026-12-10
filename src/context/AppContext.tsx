@@ -28,6 +28,7 @@ import type {
   ChatMessage,
   ChatThread,
   CompanyConfig,
+  UploadedChatFile,
   CrmApiProvider,
   CrmConnectionConfig,
   CrmDatabase,
@@ -168,7 +169,8 @@ interface AppContextValue {
   createNewThread: () => string
   deleteThread: (id: string) => void
   isAskingAi: boolean
-  sendQuestion: (question: string, threadId?: string) => Promise<void>
+  sendQuestion: (question: string, threadId?: string, attachments?: UploadedChatFile[]) => Promise<void>
+  uploadChatFile: (file: File) => Promise<UploadedChatFile>
 
   // Security, RBAC, Audit
   roles: Record<string, RoleDefinition>
@@ -181,7 +183,9 @@ interface AppContextValue {
 
   // Toast
   toastMessage: string | null
-  showToast: (msg: string) => void
+  toastLoading: boolean
+  showToast: (msg: string, options?: { loading?: boolean }) => void
+  clearToast: () => void
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
@@ -255,6 +259,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [security, setSecurity] = useState<SecuritySettings>(INITIAL_SECURITY_SETTINGS)
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([])
   const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const [toastLoading, setToastLoading] = useState<boolean>(false)
   const [hardwarePermission, setHardwarePermission] = useState<HardwarePermissionState>('prompt')
   const [hardwareScanning, setHardwareScanning] = useState<boolean>(false)
   const [hardwareProfile, setHardwareProfile] = useState<HardwareProfile>(EMPTY_MANUAL_HARDWARE)
@@ -288,10 +293,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     apiRef.current.updateConfig(company)
   }, [company])
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg)
+  const clearToast = useCallback(() => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 2200)
+    setToastMessage(null)
+    setToastLoading(false)
+  }, [])
+
+  const showToast = useCallback((msg: string, options?: { loading?: boolean }) => {
+    const isLoading = Boolean(options?.loading)
+    setToastMessage(msg)
+    setToastLoading(isLoading)
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+    if (!isLoading) {
+      toastTimerRef.current = window.setTimeout(() => {
+        setToastMessage(null)
+        setToastLoading(false)
+      }, 2400)
+    }
   }, [])
 
   const toggleTheme = useCallback(() => {
@@ -1328,8 +1346,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [activeThreadId, company.demoMode, showToast]
   )
 
+  const uploadChatFile = useCallback(async (file: File) => {
+    return await apiRef.current.uploadChatFile(file)
+  }, [])
+
   const sendQuestion = useCallback(
-    async (rawQuestion: string, targetThreadId?: string) => {
+    async (rawQuestion: string, targetThreadId?: string, attachments?: UploadedChatFile[]) => {
       const question = rawQuestion.trim()
       if (!question || !user) return
 
@@ -1340,6 +1362,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         role: 'user',
         content: question,
         timestamp: time,
+        ...(attachments && attachments.length > 0 ? { attachments } : {}),
       }
 
       setThreads((prev) =>
@@ -1357,6 +1380,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       )
 
       setIsAskingAi(true)
+      showToast('Querying AI assistant…', { loading: true })
       try {
         const convMapKey = `${threadId}:${activeDataSourceId ?? 0}`
         const result = await apiRef.current.askAi({
@@ -1364,6 +1388,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           conversationId: threadId,
           backendConversationId: backendThreadMapRef.current[convMapKey],
           dataSourceId: activeDataSourceId ?? undefined,
+          fileIds: attachments?.map((f) => f.id),
           db,
           schema,
           user,
@@ -1425,6 +1450,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         )
       } finally {
         setIsAskingAi(false)
+        clearToast()
       }
     },
     [user, activeThreadId, activeDataSourceId, db, schema, roles, security, connection, revenueRule]
@@ -1560,6 +1586,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteThread,
       isAskingAi,
       sendQuestion,
+      uploadChatFile,
       roles,
       toggleRolePermission,
       toggleRoleTable,
@@ -1568,7 +1595,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateSecurity,
       auditLogs,
       toastMessage,
+      toastLoading,
       showToast,
+      clearToast,
     }),
     [
       theme,
@@ -1658,6 +1687,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteThread,
       isAskingAi,
       sendQuestion,
+      uploadChatFile,
       roles,
       toggleRolePermission,
       toggleRoleTable,
@@ -1666,7 +1696,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateSecurity,
       auditLogs,
       toastMessage,
+      toastLoading,
       showToast,
+      clearToast,
     ]
   )
 

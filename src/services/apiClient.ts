@@ -35,6 +35,7 @@ import type {
   SchemaTable,
   SecuritySettings,
   SalesforceMcpStartAuthPayload,
+  UploadedChatFile,
   ZohoMcpConnectPayload,
   ZohoStartAuthPayload,
 } from '../types/crm'
@@ -308,11 +309,40 @@ export class BackendApiClient {
   }
 
   // ── Chat & Conversations (/chat, /conversations) ───────────────────────────
+  async uploadChatFile(file: File): Promise<UploadedChatFile> {
+    if (this.demoMode) {
+      throw new Error('Switch off Sandbox Mode in Settings to upload and query real files.')
+    }
+    const form = new FormData()
+    form.append('file', file)
+    const headers: Record<string, string> = {}
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`
+    }
+    const res = await fetch(`${this.baseUrl}/chat/upload`, {
+      method: 'POST',
+      headers,
+      body: form,
+    })
+    if (!res.ok) {
+      let msg = `Upload failed (${res.status})`
+      try {
+        const errBody = (await res.json()) as { detail?: string; error?: string; message?: string }
+        msg = errBody.detail || errBody.message || errBody.error || msg
+      } catch {
+        // ignore parse failure
+      }
+      throw new Error(msg)
+    }
+    return (await res.json()) as UploadedChatFile
+  }
+
   async askAi(params: {
     question: string
     conversationId: string
     backendConversationId?: number
     dataSourceId?: number
+    fileIds?: number[]
     db: CrmDatabase
     schema: SchemaTable[]
     user: EmployeeUser
@@ -322,8 +352,9 @@ export class BackendApiClient {
     revenueRule: RevenueRule
   }): Promise<AiQueryResult & { backendConversationId?: number }> {
     if (!this.demoMode) {
-      if (!params.dataSourceId) {
-        throw new Error('Select or connect a Data Source first before asking the AI.')
+      const hasFiles = Boolean(params.fileIds && params.fileIds.length > 0)
+      if (!params.dataSourceId && !hasFiles) {
+        throw new Error('Select a Data Source or attach a file before asking the AI.')
       }
 
       const data = await this.request<BackendChatResponse>(
@@ -331,7 +362,8 @@ export class BackendApiClient {
         {
           method: 'POST',
           body: JSON.stringify({
-            data_source_id: params.dataSourceId,
+            ...(params.dataSourceId ? { data_source_id: params.dataSourceId } : {}),
+            ...(hasFiles ? { file_ids: params.fileIds } : {}),
             message: params.question,
             ...(params.backendConversationId
               ? { conversation_id: params.backendConversationId }
