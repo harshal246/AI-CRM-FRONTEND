@@ -172,8 +172,19 @@ export function HardwareModelsView() {
                 {hardwareProfile.vramGb !== null ? `${hardwareProfile.vramGb} GB` : '—'}
               </span>
             </div>
-            <div style={{ fontSize: 11.5, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {hardwareProfile.gpuName || 'No discrete GPU'}
+            <div
+              style={{ fontSize: 11.5, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              title={
+                hardwareProfile.gpus && hardwareProfile.gpus.length > 0
+                  ? hardwareProfile.gpus
+                      .map((g) => `${g.name}${g.vram_gb !== null ? ` (${g.vram_gb} GB)` : ''}`)
+                      .join(' · ')
+                  : hardwareProfile.gpuName || 'No discrete GPU'
+              }
+            >
+              {hardwareProfile.gpus && hardwareProfile.gpus.length > 1
+                ? `${hardwareProfile.gpuName || hardwareProfile.gpus[0].name} (+${hardwareProfile.gpus.length - 1})`
+                : hardwareProfile.gpuName || 'No discrete GPU'}
             </div>
           </div>
         </div>

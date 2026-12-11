@@ -469,7 +469,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   .replace(/\s*Direct3D\d+.*$/i, '')
                   .replace(/\)\s*$/, '')
                   .trim()
-                gpuNameHint = cleaned || renderer.trim()
+                const candidate = (cleaned || renderer.trim()).trim()
+                if (
+                  candidate &&
+                  !['brave', 'firefox', 'safari', 'webkit', 'generic'].includes(candidate.toLowerCase())
+                ) {
+                  gpuNameHint = candidate
+                }
               }
             }
           }
@@ -492,6 +498,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           vramGb: res.hardware.vram_gb,
           diskFreeGb: res.hardware.disk_free_gb,
           platform: res.hardware.platform,
+          gpus: res.hardware.gpus ?? [],
         })
         setHardwarePermission('granted')
         if (res.active_llm?.ollama_model) {
@@ -545,6 +552,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await apiRef.current.getLocalLlmStatus()
       setActiveLlmConfig(res.active_llm)
+      if (res.active_llm?.provider !== 'gemini' && res.active_llm?.active_model) {
+        setCompany((prev) => ({
+          ...prev,
+          ollamaModel: res.active_llm.active_model || prev.ollamaModel,
+        }))
+      }
     } catch {
       // ignore if backend not reachable
     }
@@ -615,6 +628,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user || company.demoMode || authSource !== 'fastapi') return
     let cancelled = false
+    void refreshLocalLlmStatus()
     const syncHardwareFromDb = async () => {
       try {
         const saved = await apiRef.current.getSavedLlmAdvisor()
@@ -631,6 +645,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             vramGb: saved.hardware.vram_gb,
             diskFreeGb: saved.hardware.disk_free_gb,
             platform: saved.hardware.platform,
+            gpus: saved.hardware.gpus ?? [],
           })
           setHardwarePermission('granted')
           localStorage.setItem(`crm_ai_llm_onboarded_${user.id}`, '1')
@@ -650,7 +665,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [user?.id, company.demoMode, authSource, runLlmAdvisorCheck])
+  }, [user?.id, company.demoMode, authSource, runLlmAdvisorCheck, refreshLocalLlmStatus])
 
   const logout = useCallback(() => {
     localStorage.removeItem(AUTH_TOKEN_KEY)

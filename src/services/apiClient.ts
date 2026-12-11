@@ -860,6 +860,7 @@ export class BackendApiClient {
       vramGb: raw.vram_gb ?? null,
       diskFreeGb: raw.disk_free_gb ?? null,
       platform: raw.platform ?? null,
+      gpus: raw.gpus ?? [],
     }
   }
 

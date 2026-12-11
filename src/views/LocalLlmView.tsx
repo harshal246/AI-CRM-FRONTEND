@@ -32,6 +32,22 @@ export function LocalLlmView() {
     void refreshLocalLlmStatus()
   }, [refreshLocalLlmStatus])
 
+  useEffect(() => {
+    if (!activeLlmConfig) return
+    if (activeLlmConfig.provider === 'ollama' || activeLlmConfig.provider === 'openai_compatible') {
+      setEngine(activeLlmConfig.provider)
+    }
+    if (activeLlmConfig.base_url) {
+      setBaseUrl(activeLlmConfig.base_url)
+    }
+    if (activeLlmConfig.custom_header_name) {
+      setCustomHeaderName(activeLlmConfig.custom_header_name)
+    }
+    if (typeof activeLlmConfig.verify_ssl === 'boolean') {
+      setVerifySsl(activeLlmConfig.verify_ssl)
+    }
+  }, [activeLlmConfig])
+
   const handleEngineChange = (next: LocalLlmEngine) => {
     setEngine(next)
     setErrorMsg(null)

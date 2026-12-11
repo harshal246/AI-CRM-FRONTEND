@@ -459,6 +459,13 @@ export interface AuditLogEntry {
 
 export type HardwareSource = 'fastapi_backend' | 'manual'
 
+export interface DetectedGpu {
+  name: string
+  vram_gb: number | null
+  vendor?: string | null
+  kind?: string | null
+}
+
 export interface HardwareProfile {
   source: HardwareSource
   cpuModel: string | null
@@ -469,6 +476,7 @@ export interface HardwareProfile {
   vramGb: number | null
   diskFreeGb: number | null
   platform: string | null
+  gpus?: DetectedGpu[]
 }
 
 export type ModelFitStatus = 'optimal' | 'compatible' | 'tight' | 'incompatible' | 'unknown'
@@ -570,6 +578,7 @@ export interface LlmAdvisorResponse {
     vram_gb: number | null
     disk_free_gb: number | null
     platform: string | null
+    gpus?: DetectedGpu[]
   }
   ollama_reachable: boolean
   installed_models: InstalledOllamaModel[]
