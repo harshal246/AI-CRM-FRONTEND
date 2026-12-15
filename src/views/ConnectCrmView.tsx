@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Database,
   Globe,
+  Info,
   KeyRound,
   Play,
   Plus,
@@ -14,6 +15,12 @@ import {
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { ConnectorLogo } from '../components/ConnectorLogo'
+import { CrmConnectionGuideModal } from '../components/CrmConnectionGuideModal'
+import {
+  CRM_CONNECTION_GUIDES,
+  getGuideKeyForProvider,
+  type CrmGuideKey,
+} from '../data/crmConnectionGuides'
 import type { CrmApiProvider, CrmIntegrationItem, DatabaseDriver } from '../types/crm'
 
 export function ConnectCrmView() {
@@ -33,7 +40,6 @@ export function ConnectCrmView() {
     setActiveDataSourceId,
     refreshBackendState,
     saveBackendDataSource,
-    testBackendDataSource,
     deleteBackendDataSource,
     startZohoOAuth,
     startSalesforceOAuth,
@@ -72,6 +78,10 @@ export function ConnectCrmView() {
     'http://127.0.0.1:8001/api/v1/connectors/zoho/callback'
   )
   const [highlightCredentials, setHighlightCredentials] = useState(false)
+  const [guideModal, setGuideModal] = useState<{
+    key: CrmGuideKey
+    item?: CrmIntegrationItem
+  } | null>(null)
   const credentialsSectionRef = useRef<HTMLElement | null>(null)
 
   const scrollToCredentials = () => {
@@ -266,6 +276,16 @@ export function ConnectCrmView() {
     (connection.apiProvider === 'Zoho People OAuth' || connection.apiProvider === 'Zoho CRM API')
   const isSqlite = connection.mode === 'database' && connection.dbDriver === 'SQLite'
 
+  const getActiveFormGuideKey = (): CrmGuideKey => {
+    if (connection.mode === 'database') return 'database'
+    if (isZohoMcp) return 'zoho_mcp'
+    if (isZohoOAuth) return 'zoho_oauth'
+    if (isSalesforceMcp) return 'salesforce'
+    if (isHubSpotMcp) return 'hubspot'
+    if (isPipedriveMcp) return 'pipedrive'
+    return 'custom_api'
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {company.demoMode && (
@@ -326,9 +346,31 @@ export function ConnectCrmView() {
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                   <ConnectorLogo provider={item.provider} size={50} />
-                  <span className={`chip ${connected ? 'ok' : ''}`}>
-                    {connected ? 'Connected' : 'Available'}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      aria-label={`How to connect ${item.name}`}
+                      title={`How to connect ${item.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setGuideModal({ key: getGuideKeyForProvider(item.provider), item })
+                      }}
+                      style={{
+                        width: 26,
+                        height: 26,
+                        padding: 0,
+                        borderRadius: '50%',
+                        display: 'inline-grid',
+                        placeItems: 'center',
+                      }}
+                    >
+                      <Info size={13} />
+                    </button>
+                    <span className={`chip ${connected ? 'ok' : ''}`}>
+                      {connected ? 'Connected' : 'Available'}
+                    </span>
+                  </div>
                 </div>
                 <div style={{ marginTop: 12 }}>
                   <strong style={{ fontSize: 15.5, lineHeight: 1.25 }}>{item.name}</strong>
@@ -425,9 +467,26 @@ export function ConnectCrmView() {
                       ? `${zohoProduct === 'zoho_crm' ? 'Zoho CRM' : 'Zoho People'} OAuth 2.0`
                       : 'CRM API Connection'}
             </h2>
-            <span className={`chip ${connection.connected || activeDataSourceId !== null ? 'ok' : 'err'}`}>
-              {connection.connected || activeDataSourceId !== null ? 'Connected' : 'Disconnected'}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-label="How to connect this CRM"
+                title="View step-by-step connection guide"
+                onClick={() => setGuideModal({ key: getActiveFormGuideKey() })}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                <Info size={13} />
+                How to connect
+              </button>
+              <span className={`chip ${connection.connected || activeDataSourceId !== null ? 'ok' : 'err'}`}>
+                {connection.connected || activeDataSourceId !== null ? 'Connected' : 'Disconnected'}
+              </span>
+            </div>
           </div>
 
           {connection.mode === 'database' ? (
@@ -986,14 +1045,6 @@ export function ConnectCrmView() {
                         <button
                           type="button"
                           className="btn btn-sm"
-                          onClick={() => void testBackendDataSource(ds.id)}
-                          title="Test saved connection"
-                        >
-                          <Play size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
                           onClick={() => void deleteBackendDataSource(ds.id)}
                           title="Delete data source"
                         >
@@ -1008,6 +1059,27 @@ export function ConnectCrmView() {
           )}
         </section>
       </div>
+
+      <CrmConnectionGuideModal
+        guide={guideModal ? CRM_CONNECTION_GUIDES[guideModal.key] : null}
+        onClose={() => setGuideModal(null)}
+        onSelectConnector={
+          guideModal?.item
+            ? () => {
+                const target = guideModal.item!
+                if (target.provider === 'database') {
+                  updateConnection({ mode: 'database' })
+                  setLogs([`Selected Custom Database (${connection.dbDriver})`])
+                  scrollToCredentials()
+                } else {
+                  void connectProvider(target.provider)
+                  setLogs([`Selected ${target.name} (${target.authType ?? 'API'})`])
+                  scrollToCredentials()
+                }
+              }
+            : undefined
+        }
+      />
     </div>
   )
 }
