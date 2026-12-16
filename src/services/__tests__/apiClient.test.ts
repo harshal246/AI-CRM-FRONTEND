@@ -48,17 +48,13 @@ describe('BackendApiClient (Live FastAPI endpoints)', () => {
     expect(mapDriverToDialect('Oracle')).toBe('oracle')
   })
 
-  it('includes all 9 CRM, MCP and database connector cards', () => {
+  it('includes all 5 CRM, MCP and database connector cards', () => {
     const providers = INITIAL_INTEGRATIONS.map((i) => i.provider)
     expect(providers).toEqual([
       'zoho_mcp',
-      'zoho_people',
-      'zoho_crm',
       'salesforce',
       'hubspot',
       'pipedrive',
-      'dynamics365',
-      'freshsales',
       'database',
     ])
   })

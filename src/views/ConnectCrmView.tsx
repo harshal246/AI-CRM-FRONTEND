@@ -518,10 +518,16 @@ export function ConnectCrmView() {
                         'SQL Server': 'dbo',
                         Oracle: '',
                       }
+                      const isSwitchingFromSqlite =
+                        connection.dbDriver === 'SQLite' && nextDriver !== 'SQLite'
+                      const hasSqlitePath =
+                        connection.databaseName === '/app/db/sample_crm.db' ||
+                        /\.(db|sqlite|sqlite3)$/i.test(connection.databaseName.trim())
                       updateConnection({
                         dbDriver: nextDriver,
                         port: defaultPorts[nextDriver],
                         schemaName: defaultSchemas[nextDriver],
+                        ...(isSwitchingFromSqlite && hasSqlitePath ? { databaseName: '' } : {}),
                       })
                     }}
                   >
