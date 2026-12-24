@@ -446,11 +446,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setHardwarePermission('prompt')
   }, [])
 
+  const advisorDismissedRef = useRef(false)
   const runLlmAdvisorCheck = useCallback(
     async (openModal = false, force = false) => {
       if (company.demoMode) return
       setLlmAdvisorLoading(true)
       if (openModal) {
+        advisorDismissedRef.current = false
         setShowFirstLoginAdvisor(true)
       }
       try {
@@ -504,7 +506,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (res.active_llm?.ollama_model) {
           setCompany((prev) => ({ ...prev, ollamaModel: res.active_llm.ollama_model }))
         }
-        if (openModal) {
+        if (openModal && !advisorDismissedRef.current) {
           setShowFirstLoginAdvisor(true)
         }
       } catch (err) {
@@ -520,6 +522,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   )
 
   const dismissFirstLoginAdvisor = useCallback(() => {
+    advisorDismissedRef.current = true
     if (user?.id) {
       localStorage.setItem(`crm_ai_llm_onboarded_${user.id}`, '1')
     }
@@ -844,6 +847,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const hasMcp = sources.some((s) => s.database_type === 'zoho_mcp')
       const hasSfMcp = sources.some((s) => s.database_type === 'salesforce_mcp')
       const hasHubSpotMcp = sources.some((s) => s.database_type === 'hubspot_mcp')
+      const hasPipedriveMcp = sources.some((s) => s.database_type === 'pipedrive_mcp')
       const hasSql = sources.some((s) => sqlDialects.has(s.database_type))
       setIntegrations((prev) =>
         prev.map((item) => {
@@ -862,6 +866,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ...item,
               status: hasHubSpotMcp ? 'connected' : 'available',
               lastSyncedAt: hasHubSpotMcp ? 'HubSpot MCP' : undefined,
+            }
+          }
+          if (item.provider === 'pipedrive') {
+            return {
+              ...item,
+              status: hasPipedriveMcp ? 'connected' : 'available',
+              lastSyncedAt: hasPipedriveMcp ? 'Pipedrive MCP' : undefined,
             }
           }
           if (item.provider === 'database') {
@@ -1345,20 +1356,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             })
         }
       }
-      setThreads((prev) => {
-        const remaining = prev.filter((t) => t.id !== id)
-        if (remaining.length === 0) {
-          const fresh = createInitialChatThreads()
-          setActiveThreadId(fresh[0].id)
-          return fresh
-        }
+      const remaining = threads.filter((t) => t.id !== id)
+      if (remaining.length === 0) {
+        const fresh = createInitialChatThreads()
+        setThreads(fresh)
+        setActiveThreadId(fresh[0].id)
+      } else {
+        setThreads(remaining)
         if (activeThreadId === id) {
           setActiveThreadId(remaining[0].id)
         }
-        return remaining
-      })
+      }
     },
-    [activeThreadId, company.demoMode, showToast]
+    [activeThreadId, company.demoMode, showToast, threads]
   )
 
   const uploadChatFile = useCallback(async (file: File) => {
@@ -1468,7 +1478,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         clearToast()
       }
     },
-    [user, activeThreadId, activeDataSourceId, db, schema, roles, security, connection, revenueRule]
+    [user, activeThreadId, activeDataSourceId, company.demoMode, db, schema, roles, security, connection, revenueRule]
   )
 
   const toggleRolePermission = useCallback((roleId: RoleId, permission: Permission) => {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { motion } from 'motion/react'
 import { Check, RefreshCw, Server, ShieldAlert, Unplug } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import type { InstalledOllamaModel, LocalLlmEngine } from '../types/crm'
@@ -117,7 +118,12 @@ export function LocalLlmView() {
     activeLlmConfig && (activeLlmConfig.provider === 'ollama' || activeLlmConfig.provider === 'openai_compatible')
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+    >
       {/* Active Local LLM Status */}
       <section className="card">
         <div className="card-head">
@@ -343,6 +349,6 @@ export function LocalLlmView() {
           </div>
         </section>
       )}
-    </div>
+    </motion.div>
   )
 }

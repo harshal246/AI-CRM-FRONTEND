@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { motion } from 'motion/react'
 import { Download, Lock, Search } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { exportRowsToCsv } from '../services/apiClient'
@@ -85,7 +86,12 @@ export function CrmExplorerView() {
       t.table_name.toLowerCase().includes(search.trim().toLowerCase())
     )
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+      >
         <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <strong style={{ fontSize: 13.5 }}>Live Data Source:</strong>
@@ -213,7 +219,7 @@ export function CrmExplorerView() {
             </section>
           </div>
         )}
-      </div>
+      </motion.div>
     )
   }
 
@@ -245,7 +251,12 @@ export function CrmExplorerView() {
   })
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+    >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div className="pill-group">
           {ALL_TABLES.map((t) => {
@@ -370,6 +381,6 @@ export function CrmExplorerView() {
           </table>
         </div>
       </section>
-    </div>
+    </motion.div>
   )
 }

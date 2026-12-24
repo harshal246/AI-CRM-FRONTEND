@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { Loader2 } from 'lucide-react'
 import { FirstLoginLlmModal } from './components/FirstLoginLlmModal'
+import { LandingView } from './components/LandingView'
 import { LoginView } from './components/LoginView'
+import { ParticleField } from './components/ParticleField'
 import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
 import { AppProvider, useApp } from './context/AppContext'
@@ -15,23 +17,82 @@ import { OverviewView } from './views/OverviewView'
 import { SchemaExplorerView } from './views/SchemaExplorerView'
 import { SettingsView } from './views/SettingsView'
 
+function hasAuthHash(): boolean {
+  const hash = window.location.hash || ''
+  return (
+    hash === '#login' ||
+    hash === '#signup' ||
+    hash === '#forgot' ||
+    hash.startsWith('#reset-password')
+  )
+}
+
 function WorkspaceShell() {
   const { user, activeNav, can, toastMessage, toastLoading } = useApp()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('aicrm_sidebar_collapsed') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [showAuth, setShowAuth] = useState<boolean>(() => hasAuthHash())
+
+  const toggleSidebarCollapse = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        window.localStorage.setItem('aicrm_sidebar_collapsed', next ? '1' : '0')
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
+
+  useEffect(() => {
+    const onHashChange = () => {
+      if (hasAuthHash()) {
+        setShowAuth(true)
+      } else if (window.location.hash === '' || window.location.hash === '#home') {
+        setShowAuth(false)
+      }
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
+
+  const enterAuth = (mode: 'login' | 'signup') => {
+    window.location.hash = mode === 'signup' ? '#signup' : '#login'
+    setShowAuth(true)
+  }
 
   if (!user) {
     return (
       <>
         <AnimatePresence mode="wait">
-          <motion.div
-            key="login"
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-          >
-            <LoginView />
-          </motion.div>
+          {showAuth ? (
+            <motion.div
+              key="login"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22 }}
+            >
+              <LoginView />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="landing"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.25 }}
+            >
+              <LandingView onEnterAuth={enterAuth} />
+            </motion.div>
+          )}
         </AnimatePresence>
         <AnimatePresence>
           {toastMessage && (
@@ -73,11 +134,22 @@ function WorkspaceShell() {
   }
 
   return (
-    <div className="shell">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="workspace-area">
+    <div className={`shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+      <Sidebar
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebarCollapse}
+      />
+      <div className="workspace-area" style={{ position: 'relative' }}>
+        <div
+          aria-hidden="true"
+          style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 0 }}
+        >
+          <ParticleField density="subtle" interactive />
+        </div>
         <TopBar onMenu={() => setSidebarOpen((v) => !v)} />
-        <main className="page-body">
+        <main className="page-body" style={{ position: 'relative', zIndex: 1 }}>
           <AnimatePresence mode="wait">
             <motion.div
               key={activeNav}

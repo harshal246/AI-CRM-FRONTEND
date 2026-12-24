@@ -139,10 +139,14 @@ export function ChatPanel() {
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault()
     if (isAskingAi || isUploading) return
-    const q = input.trim() || (currentAttachments.length > 0 ? 'Summarize and analyze the uploaded file(s).' : '')
+    const attachmentsToSend = currentAttachments
+    const q = input.trim() || (attachmentsToSend.length > 0 ? 'Summarize and analyze the uploaded file(s).' : '')
     if (!q) return
     setInput('')
-    await sendQuestion(q, activeThread.id, currentAttachments)
+    if (attachmentsToSend.length > 0) {
+      setAttachedByThread((prev) => ({ ...prev, [activeThread.id]: [] }))
+    }
+    await sendQuestion(q, activeThread.id, attachmentsToSend)
   }
 
   return (

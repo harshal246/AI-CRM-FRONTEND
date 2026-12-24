@@ -54,6 +54,11 @@ pre {
   grid-template-columns: 236px 1fr;
   min-height: 100vh;
   width: 100%;
+  transition: grid-template-columns 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shell.sidebar-collapsed {
+  grid-template-columns: 74px 1fr;
 }
 
 .sidebar {
@@ -68,6 +73,110 @@ pre {
   height: 100vh;
   z-index: 20;
   overflow-y: auto;
+  overflow-x: hidden;
+  transition: padding 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sidebar-logo-wrap {
+  min-width: 0;
+  flex: 1;
+}
+
+.icon-btn.sidebar-collapse-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  margin-top: 6px;
+}
+
+.icon-btn.sidebar-mobile-close {
+  display: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(2px);
+  z-index: 19;
+}
+
+.sidebar.collapsed {
+  padding: 20px 10px;
+}
+
+.sidebar.collapsed .sidebar-head {
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.sidebar.collapsed .icon-btn.sidebar-collapse-btn {
+  margin-top: 0;
+}
+
+.sidebar.collapsed .brand-row {
+  padding: 0 !important;
+  justify-content: center;
+}
+
+.sidebar.collapsed .brand-row > div:last-child {
+  display: none;
+}
+
+.sidebar.collapsed .side-link {
+  justify-content: center;
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  margin: 0 auto;
+}
+
+.icon-btn.desktop-sidebar-btn {
+  display: inline-grid;
+}
+
+@media (max-width: 900px) {
+  .icon-btn.desktop-sidebar-btn,
+  .icon-btn.sidebar-collapse-btn {
+    display: none;
+  }
+  .icon-btn.sidebar-mobile-close {
+    display: inline-grid;
+  }
+  .shell,
+  .shell.sidebar-collapsed {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* View Transition theme wave reveal */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }
 
 .brand-row {
@@ -123,7 +232,18 @@ pre {
   align-items: center;
   gap: 10px;
   text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
   transition: color 0.16s ease, transform 0.14s ease;
+}
+
+.side-link > svg {
+  flex-shrink: 0;
+}
+
+.side-link > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .side-link > * {
@@ -1338,7 +1458,7 @@ table.data-table {
   background: var(--line);
 }
 
-.mobile-menu-btn {
+.icon-btn.mobile-menu-btn {
   display: none;
 }
 
@@ -1366,7 +1486,7 @@ table.data-table {
     transform: translateX(0);
     box-shadow: var(--shadow-md);
   }
-  .mobile-menu-btn {
+  .icon-btn.mobile-menu-btn {
     display: inline-grid;
   }
   .ai-layout,
@@ -1510,4 +1630,86 @@ html {
   width: 40%;
   background: var(--accent, #6c7cff);
   animation: upload-shimmer 1.05s ease-in-out infinite;
+}
+
+/* Global smooth page & micro-interaction animations */
+@keyframes pageCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-inner .card {
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease;
+}
+
+.page-inner .kpi-card:hover,
+.page-inner .mini-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.page-inner .grid-2 > *,
+.page-inner .grid-3 > *,
+.page-inner .grid-4 > * {
+  animation: pageCardRise 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.page-inner .grid-2 > *:nth-child(2),
+.page-inner .grid-3 > *:nth-child(2),
+.page-inner .grid-4 > *:nth-child(2) {
+  animation-delay: 0.05s;
+}
+
+.page-inner .grid-3 > *:nth-child(3),
+.page-inner .grid-4 > *:nth-child(3) {
+  animation-delay: 0.1s;
+}
+
+.page-inner .grid-4 > *:nth-child(4) {
+  animation-delay: 0.15s;
+}
+
+.data-table tbody tr {
+  transition: background-color 0.14s ease;
+}
+
+.btn,
+.pill-btn,
+.nav-item,
+.thread-item,
+.prompt-chip {
+  transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.btn:active:not(:disabled),
+.pill-btn:active:not(:disabled),
+.prompt-chip:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-inner .grid-2 > *,
+  .page-inner .grid-3 > *,
+  .page-inner .grid-4 > * {
+    animation: none;
+  }
+  .page-inner .card,
+  .btn,
+  .pill-btn,
+  .nav-item,
+  .thread-item,
+  .prompt-chip {
+    transition: none;
+  }
 }

@@ -585,6 +585,7 @@ export function LoginView() {
       const msg = err instanceof Error ? err.message : 'Google sign-in failed'
       if (mode === 'login') setLoginError(msg)
       else setSignupError(msg)
+    } finally {
       setGoogleBusy(false)
     }
   }

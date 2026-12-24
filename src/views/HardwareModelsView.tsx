@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { motion } from 'motion/react'
 import {
   ArrowRight,
   Cpu,
@@ -55,8 +56,11 @@ export function HardwareModelsView() {
   if (hardwarePermission === 'prompt') {
     return (
       <div style={{ display: 'grid', placeItems: 'center', minHeight: '66vh' }}>
-        <section
+        <motion.section
           className="card"
+          initial={{ opacity: 0, y: 18, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
           style={{ width: 'min(480px, 100%)', display: 'flex', flexDirection: 'column', gap: 16 }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -118,13 +122,18 @@ export function HardwareModelsView() {
               <ArrowRight size={14} />
             </button>
           </div>
-        </section>
+        </motion.section>
       </div>
     )
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+    >
       {/* Real Hardware KPIs */}
       <div className="grid-4">
         <div className="card kpi-card">
@@ -441,6 +450,6 @@ export function HardwareModelsView() {
           </table>
         </div>
       </section>
-    </div>
+    </motion.div>
   )
 }

@@ -1,13 +1,16 @@
 import React, { useState } from 'react'
-import { Menu, Search, Sparkles } from 'lucide-react'
+import { PanelLeftOpen, Search, Sparkles } from 'lucide-react'
 import { useApp } from '../context/AppContext'
+import { ThemeToggle } from './ThemeToggle'
 
-export function TopBar({ onMenu }: { onMenu: () => void }) {
+export function TopBar({
+  onMenu,
+}: {
+  onMenu: () => void
+}) {
   const {
     activeNav,
     setActiveNav,
-    theme,
-    toggleTheme,
     can,
     sendQuestion,
   } = useApp()
@@ -32,7 +35,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
           onClick={onMenu}
           aria-label="Open menu"
         >
-          <Menu size={16} />
+          <PanelLeftOpen size={16} />
         </button>
 
         <form onSubmit={handleQuickAsk} className="topbar-search">
@@ -50,14 +53,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       </div>
 
       <div className="topbar-right">
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={toggleTheme}
-          aria-label="Toggle theme"
-        >
-          {theme === 'dark' ? '☀' : '◐'}
-        </button>
+        <ThemeToggle size="sm" />
 
         {activeNav !== 'assistant' && can('use_ai_chat') && (
           <button

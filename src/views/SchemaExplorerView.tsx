@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { motion } from 'motion/react'
 import { Copy, KeyRound, Plus, RefreshCw, Save } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import type { CrmTableName, RevenueRule } from '../types/crm'
@@ -68,10 +69,28 @@ export function SchemaExplorerView() {
     }
   }
 
+  // Live Backend Schema Explorer (when no data source is selected yet)
+  if (!company.demoMode && activeDataSourceId === null) {
+    return (
+      <div className="card" style={{ padding: 20 }}>
+        <h2 className="card-title" style={{ marginBottom: 6 }}>No Active Data Source Selected</h2>
+        <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+          Connect or select a data source in <strong>Connect CRM</strong> to inspect its discovered schema,
+          table descriptions, and business glossary.
+        </div>
+      </div>
+    )
+  }
+
   // Live Backend Schema Explorer
   if (!company.demoMode && activeDataSourceId !== null) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+      >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ fontWeight: 600, fontSize: 13 }}>
@@ -275,12 +294,17 @@ export function SchemaExplorerView() {
             </div>
           </div>
         )}
-      </div>
+      </motion.div>
     )
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+    >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ fontWeight: 600, fontSize: 13 }}>Revenue Metric:</span>
@@ -400,6 +424,6 @@ export function SchemaExplorerView() {
           )}
         </div>
       </div>
-    </div>
+    </motion.div>
   )
 }
