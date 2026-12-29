@@ -75,25 +75,6 @@ export function SettingsView() {
               onChange={(e) => updateCompanyConfig({ apiBaseUrl: e.target.value })}
             />
           </label>
-          <div className="setting-row" style={{ marginTop: 4 }}>
-            <div>
-              <strong>Runtime Mode</strong>
-              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                {company.demoMode
-                  ? 'Sandbox Mode (in-browser demo data)'
-                  : 'Live Mode (connected to FastAPI backend)'}
-              </div>
-            </div>
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.96 }}
-              className={`btn btn-sm ${company.demoMode ? 'btn-primary' : ''}`}
-              onClick={() => updateCompanyConfig({ demoMode: !company.demoMode })}
-            >
-              {company.demoMode ? 'Enable Live Mode' : 'Switch to Sandbox'}
-            </motion.button>
-          </div>
         </div>
       </motion.section>
     </div>
