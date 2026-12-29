@@ -406,6 +406,7 @@ export interface AiQueryResult {
   chart?: AiChartSpec
   mcpToolsUsed?: string[]
   executionMs: number
+  cached?: boolean
 }
 
 export interface UploadedChatFile {

@@ -6,10 +6,27 @@ import { exportRowsToCsv } from '../services/apiClient'
 import type { AiQueryResult } from '../types/crm'
 import { BarChart } from './Charts'
 
+function formatHeader(col: string): string {
+  return col
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+}
+
 function formatCell(col: string, val: unknown): string {
   if (val === null || val === undefined) return '—'
-  if (typeof val === 'number' && /(amount|revenue|value|target|quarter|purchases)/i.test(col)) {
-    return `$${val.toLocaleString('en-US')}`
+  if (
+    typeof val === 'number' &&
+    /(amount|revenue|salary|price|tax|budget|cost|total_paid|overdue_amt|won_rev|pipeline|value|target)/i.test(col) &&
+    !/(count|cnt|pct|percent|score|rate|days|quarter|purchases|id)/i.test(col)
+  ) {
+    const hasDecimals = !Number.isInteger(val)
+    return `$${val.toLocaleString('en-US', {
+      minimumFractionDigits: hasDecimals ? 2 : 0,
+      maximumFractionDigits: 2,
+    })}`
+  }
+  if (typeof val === 'number') {
+    return val.toLocaleString('en-US', { maximumFractionDigits: 2 })
   }
   if (typeof val === 'object') {
     return JSON.stringify(val)
@@ -63,6 +80,12 @@ export function QueryResultView({ result }: { result: AiQueryResult }) {
           {result.status === 'allowed' ? <ShieldCheck size={12} /> : <ShieldAlert size={12} />}
           {statusChip.label}
         </span>
+
+        {result.cached && (
+          <span className="chip accent" title="Served from cache">
+            Cached
+          </span>
+        )}
 
         {hasGeneratedQuery && (
           <button type="button" className="btn btn-sm" onClick={() => setShowSql((v) => !v)}>
@@ -138,7 +161,7 @@ export function QueryResultView({ result }: { result: AiQueryResult }) {
               <thead>
                 <tr>
                   {columns.map((c) => (
-                    <th key={c}>{c.replace(/_/g, ' ')}</th>
+                    <th key={c}>{formatHeader(c)}</th>
                   ))}
                 </tr>
               </thead>

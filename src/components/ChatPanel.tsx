@@ -45,6 +45,28 @@ const SUPPORTED_UPLOAD_TYPES = [
   { id: 'text', label: 'Text / Markdown', ext: '.txt, .md, .log', accept: '.txt,.md,.log', Icon: FileCode2, color: '#6366f1' },
 ] as const
 
+function stripMarkdownTables(text: string): string {
+  const lines = text.split(/\r?\n/)
+  const kept: string[] = []
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]
+    const next = lines[i + 1] ?? ''
+    const isTableHeader =
+      line.includes('|') && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(next)
+    if (isTableHeader) {
+      i += 2
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') {
+        i++
+      }
+      continue
+    }
+    kept.push(line)
+    i++
+  }
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
 export function ChatPanel() {
   const {
     threads,
@@ -199,7 +221,13 @@ export function ChatPanel() {
                 </div>
               )}
               {msg.role === 'assistant' ? (
-                <MarkdownText content={msg.content} />
+                <MarkdownText
+                  content={
+                    msg.queryResult && msg.queryResult.rows.length > 0
+                      ? stripMarkdownTables(msg.content)
+                      : msg.content
+                  }
+                />
               ) : (
                 <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
               )}

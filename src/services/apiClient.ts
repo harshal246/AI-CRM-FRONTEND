@@ -60,6 +60,7 @@ interface BackendChatResponse {
   execution_duration_ms?: number | null
   validation_status: string
   execution_status: string
+  cached?: boolean
 }
 
 const DRIVER_TO_DIALECT: Record<DatabaseDriver, string> = {
@@ -390,14 +391,24 @@ export class BackendApiClient {
         operationType: 'sql',
         generatedQuery: data.sql ?? '',
         trace: [
+          ...(data.cached
+            ? [
+                {
+                  step: 1,
+                  label: 'Cache Hit',
+                  detail: 'Returned cached result instantly (0 ms query time)',
+                  status: 'ok' as const,
+                },
+              ]
+            : []),
           {
-            step: 1,
+            step: data.cached ? 2 : 1,
             label: 'Validation',
             detail: `Validation: ${data.validation_status}`,
             status: valOk ? 'ok' : 'warning',
           },
           {
-            step: 2,
+            step: data.cached ? 3 : 2,
             label: 'Execution',
             detail: `Execution: ${data.execution_status} (${data.row_count ?? 0} rows)`,
             status: execOk ? 'ok' : 'blocked',
@@ -405,6 +416,7 @@ export class BackendApiClient {
         ],
         rows: data.rows ?? [],
         executionMs: data.execution_duration_ms ?? 0,
+        cached: Boolean(data.cached),
         backendConversationId: data.conversation_id,
       }
     }
