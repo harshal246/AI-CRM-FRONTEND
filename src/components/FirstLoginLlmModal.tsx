@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { Cpu, HardDrive, Loader2, MemoryStick, MonitorSpeaker, Sparkles, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 
@@ -10,20 +12,36 @@ export function FirstLoginLlmModal() {
     setActiveNav,
   } = useApp()
 
+  useEffect(() => {
+    if (!showFirstLoginAdvisor) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') dismissFirstLoginAdvisor()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [showFirstLoginAdvisor, dismissFirstLoginAdvisor])
+
   if (!showFirstLoginAdvisor) return null
 
   if (llmAdvisorLoading || !llmAdvisor) {
-    return (
+    return createPortal(
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Detecting Hardware and Asking Gemini"
+        onClick={dismissFirstLoginAdvisor}
         style={{
           position: 'fixed',
           inset: 0,
-          zIndex: 1200,
+          zIndex: 2000,
           background: 'rgba(10, 14, 24, 0.72)',
           backdropFilter: 'blur(6px)',
+          WebkitBackdropFilter: 'blur(6px)',
           display: 'grid',
           placeItems: 'center',
           padding: 16,
@@ -31,8 +49,10 @@ export function FirstLoginLlmModal() {
       >
         <div
           className="card"
+          onClick={(e) => e.stopPropagation()}
           style={{
             width: 'min(480px, 100%)',
+            background: 'var(--panel)',
             display: 'flex',
             flexDirection: 'column',
             gap: 16,
@@ -42,7 +62,7 @@ export function FirstLoginLlmModal() {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <div className="kpi-icon indigo">
-                <Loader2 size={20} style={{ animation: 'spin 1s linear infinite' }} />
+                <Loader2 size={20} className="crm-spin" />
               </div>
               <div>
                 <h2 className="card-title" style={{ margin: 0 }}>
@@ -90,23 +110,26 @@ export function FirstLoginLlmModal() {
             </button>
           </div>
         </div>
-      </div>
+      </div>,
+      document.body
     )
   }
 
   const { hardware, recommendation } = llmAdvisor
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Local LLM Hardware Recommendation"
+      onClick={dismissFirstLoginAdvisor}
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 1200,
+        zIndex: 2000,
         background: 'rgba(10, 14, 24, 0.72)',
         backdropFilter: 'blur(6px)',
+        WebkitBackdropFilter: 'blur(6px)',
         display: 'grid',
         placeItems: 'center',
         padding: 16,
@@ -114,10 +137,12 @@ export function FirstLoginLlmModal() {
     >
       <div
         className="card"
+        onClick={(e) => e.stopPropagation()}
         style={{
           width: 'min(620px, 100%)',
-          maxHeight: '90vh',
+          maxHeight: '90dvh',
           overflowY: 'auto',
+          background: 'var(--panel)',
           display: 'flex',
           flexDirection: 'column',
           gap: 16,
@@ -263,6 +288,7 @@ export function FirstLoginLlmModal() {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

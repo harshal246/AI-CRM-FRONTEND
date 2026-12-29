@@ -402,8 +402,8 @@ export function ConnectCrmView() {
                   </>
                 ) : item.provider === 'zoho_mcp' ? (
                   <>
-                    <Sparkles size={12} />
-                    Configure MCP
+                    <KeyRound size={12} />
+                    Connect MCP
                   </>
                 ) : (
                   <>

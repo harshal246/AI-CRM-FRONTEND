@@ -1,13 +1,13 @@
 import { motion } from 'motion/react'
 import {
   Bot,
+  ChevronLeft,
+  ChevronRight,
   Cpu,
   Database,
   LayoutDashboard,
   LogOut,
   Network,
-  PanelLeftClose,
-  PanelLeftOpen,
   Server,
   Settings,
   Table2,
@@ -66,94 +66,102 @@ export function Sidebar({
           aria-hidden="true"
         />
       )}
-      <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'collapsed' : ''}`}>
-        <div>
-          <div className="sidebar-head">
-            <div className="sidebar-logo-wrap" title={collapsed ? 'AI CRM' : undefined}>
-              <Logo size="md" subtitle={collapsed ? undefined : company.companyName} />
+      <div className={`sidebar-shell ${open ? 'open' : ''} ${collapsed ? 'collapsed' : ''}`}>
+        <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'collapsed' : ''}`}>
+          <div>
+            <div className="sidebar-head">
+              <div className="sidebar-logo-wrap" title={collapsed ? 'AI CRM' : undefined}>
+                <Logo size="md" subtitle={collapsed ? undefined : company.companyName} />
+              </div>
+
+              <button
+                type="button"
+                className="icon-btn sidebar-mobile-close"
+                onClick={onClose}
+                aria-label="Close sidebar"
+              >
+                <X size={15} />
+              </button>
             </div>
 
-            <button
-              type="button"
-              className="icon-btn sidebar-collapse-btn"
-              onClick={onToggleCollapse}
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-            </button>
+            <nav className="sidebar-nav" aria-label="Main navigation">
+              {visibleNav.map((item) => {
+                const Icon = item.icon
+                const isActive = activeNav === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-label={item.label}
+                    title={collapsed ? item.label : undefined}
+                    className={`side-link ${isActive ? 'active' : ''}`}
+                    onClick={() => go(item.id)}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="sidebarActivePill"
+                        className="side-link-bg"
+                        transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                      />
+                    )}
+                    <Icon size={16} />
+                    {!collapsed && <span>{item.label}</span>}
+                    {!collapsed && item.id === 'crm' && (company.demoMode ? db.customers.length > 0 : backendTables.length > 0) && (
+                      <span className="side-badge">
+                        {company.demoMode ? db.customers.length : backendTables.length}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
 
-            <button
-              type="button"
-              className="icon-btn sidebar-mobile-close"
-              onClick={onClose}
-              aria-label="Close sidebar"
-            >
-              <X size={15} />
-            </button>
+              <button
+                type="button"
+                aria-label="Settings"
+                title={collapsed ? 'Settings' : undefined}
+                className={`side-link ${activeNav === 'settings' ? 'active' : ''}`}
+                onClick={() => go('settings')}
+              >
+                {activeNav === 'settings' && (
+                  <motion.span
+                    layoutId="sidebarActivePill"
+                    className="side-link-bg"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  />
+                )}
+                <Settings size={16} />
+                {!collapsed && <span>Settings</span>}
+              </button>
+            </nav>
           </div>
 
-          <nav className="sidebar-nav" aria-label="Main navigation">
-            {visibleNav.map((item) => {
-              const Icon = item.icon
-              const isActive = activeNav === item.id
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  title={collapsed ? item.label : undefined}
-                  className={`side-link ${isActive ? 'active' : ''}`}
-                  onClick={() => go(item.id)}
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="sidebarActivePill"
-                      className="side-link-bg"
-                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                    />
-                  )}
-                  <Icon size={16} />
-                  {!collapsed && <span>{item.label}</span>}
-                  {!collapsed && item.id === 'crm' && (company.demoMode ? db.customers.length > 0 : backendTables.length > 0) && (
-                    <span className="side-badge">
-                      {company.demoMode ? db.customers.length : backendTables.length}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-
+          <div className="sidebar-footer">
             <button
               type="button"
-              title={collapsed ? 'Settings' : undefined}
-              className={`side-link ${activeNav === 'settings' ? 'active' : ''}`}
-              onClick={() => go('settings')}
+              className="side-link"
+              aria-label="Log out"
+              title={collapsed ? 'Log out' : undefined}
+              onClick={logout}
             >
-              {activeNav === 'settings' && (
-                <motion.span
-                  layoutId="sidebarActivePill"
-                  className="side-link-bg"
-                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                />
-              )}
-              <Settings size={16} />
-              {!collapsed && <span>Settings</span>}
+              <LogOut size={16} />
+              {!collapsed && <span>Log out</span>}
             </button>
-          </nav>
-        </div>
+          </div>
+        </aside>
 
-        <div className="sidebar-footer">
-          <button
-            type="button"
-            className="side-link"
-            title={collapsed ? 'Log out' : undefined}
-            onClick={logout}
-          >
-            <LogOut size={16} />
-            {!collapsed && <span>Log out</span>}
-          </button>
-        </div>
-      </aside>
+        {/* Sleek floating chevron pill centered on the sidebar divider seam */}
+        <motion.button
+          type="button"
+          className="sidebar-edge-toggle"
+          onClick={onToggleCollapse}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          whileHover={{ scale: 1.12 }}
+          whileTap={{ scale: 0.92 }}
+        >
+          {collapsed ? <ChevronRight size={13} strokeWidth={2.4} /> : <ChevronLeft size={13} strokeWidth={2.4} />}
+        </motion.button>
+      </div>
     </>
   )
 }
